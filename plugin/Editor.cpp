@@ -157,12 +157,12 @@ void About::paint (Graphics& g)
 {
     g.fillAll (Colours::black.withAlpha (0.62f)); auto r = card(); for (int k = 6; k > 0; --k) { g.setColour (Colours::black.withAlpha (0.1f)); g.fillRoundedRectangle (r.translated (0, 1.5f * (float) k).expanded ((float) k), 5); }
     g.setColour (Colour (0xfff6ecd2)); g.fillRoundedRectangle (r, 3); g.setColour (art::red); g.drawRect (r.reduced (10), 1.5f); g.drawRect (r.reduced (14), 0.6f);
-    const auto line = [&] (const String& t, float y, float high, Font f, Colour c) { g.setFont (f); g.setColour (c); g.drawFittedText (t, Rectangle<float> (r.getX() + 56, y, r.getWidth() - 112, high).toNearestInt(), Justification::topLeft, 5, 1.0f); };
+    const auto line = [&] (const String& t, float y, float high, Font f, Colour c, Justification j = Justification::topLeft) { g.setFont (f); g.setColour (c); g.drawFittedText (t, Rectangle<float> (r.getX() + 56, y, r.getWidth() - 112, high).toNearestInt(), j, 5, 1.0f); };
     line ("The Spangulator", r.getY() + 34, 34, art::face (24, true), art::ink); line ("Version " JucePlugin_VersionString, r.getY() + 68, 18, art::face (11), art::pencil);
     line ("In tribute to Delia Derbyshire of the BBC Radiophonic Workshop, who in 1967 laid rising patterns of tones over the Doctor Who theme. They became known as electronic spangles.", r.getY() + 98, 66, art::face (14, false, true), art::ink);
     line ("She had made the theme itself in 1963, with Dick Mills, from a tune by Ron Grainer. This instrument throws clusters of its own, every one of them made by code, and does not play the tune.", r.getY() + 172, 40, art::face (12), art::ink); line ("Where this was learned", r.getY() + 232, 20, art::face (13, true), art::red);
     for (int i = 0; i < links.size(); ++i) line (String (sources[i].gave) + ".", source (i) + 20, 18, art::face (11), art::pencil);
-    line (String::fromUTF8 ("Copyright \xc2\xa9 2026 Stephen Hobley. Free software, with no warranty, under the GNU Affero General Public License, version 3. An independent tribute, not made or endorsed by the BBC."), r.getBottom() - 100, 34, art::face (10.5f), art::pencil);
+    line (String::fromUTF8 ("Copyright \xc2\xa9 2026 Stephen Hobley.\nFree software, with no warranty, under the GNU Affero General Public License, version 3.\nAn independent tribute, not made or endorsed by the BBC."), r.getBottom() - 101, 44, art::face (10.5f), art::pencil, Justification::centred);
 }
 
 // The controls.
