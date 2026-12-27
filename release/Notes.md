@@ -1,4 +1,6 @@
-The first release: one key throws a whole cluster of climbing tones, in the manner of the "electronic spangles" that Delia Derbyshire laid over the *Doctor Who* theme in 1967. It does not play the theme. A VST3 instrument for 64-bit Windows.
+**New in 0.1.1:** a neater About card. It sounds the same as before.
+
+One key throws a whole cluster of climbing tones, in the manner of the "electronic spangles" that Delia Derbyshire laid over the *Doctor Who* theme in 1967. It does not play the theme. A VST3 instrument for 64-bit Windows.
 
 - Twelve ladders: three measured from a recording that may not be the original, the rest in scales, chords and harmonics
 - Draw your own on the screen, whose steps light up as they sound
