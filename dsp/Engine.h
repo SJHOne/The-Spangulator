@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include "Common.h"
 #include "Treatment.h"
 
@@ -39,10 +40,12 @@ struct Settings
 };
 struct Pair { double left = 0, right = 0; };
 /** One short tone of a cluster. */
-struct Pulse { double at = 0, hz = 0, slide = 0, seconds = 0, amp = 0, pan = 0.5, phase = 0; };
+struct Pulse { double at = 0, hz = 0, slide = 0, seconds = 0, amp = 0, pan = 0.5, phase = 0; int step = 0, turn = 0; };
+/** For the picture: one step of a cluster, its pitch and when it peaks. */
+struct Step { double hz = 0, at = 0; };
 
 /** Everything one throw will play, in seconds from its start. */
-inline std::vector<Pulse> cluster (double hz, int first, int turn, const Settings& s, Random& chance)
+inline std::vector<Pulse> cluster (double hz, int first, int turn, const Settings& s, Random& chance, std::vector<Step>* steps = nullptr)
 {
     const int total = (int) ladders().size(), which = s.change == nextLadder ? (first + turn) % total : first, way = s.change == anotherWay ? (s.way + turn) % ways : s.way; const auto& l = ladders()[(size_t) which]; const double pulse = s.pulse * (s.change == faster ? std::pow (0.63, turn) : 1);
     if (which < measuredLadders && first < measuredLadders) hz *= l.lowest / ladders()[(size_t) first].lowest;             // the three keep their places against one another
@@ -53,10 +56,11 @@ inline std::vector<Pulse> cluster (double hz, int first, int turn, const Setting
     {
         const bool as = l.lowest > 0; const double at = lead + (as ? l.rungs[(size_t) std::min (k, n - 1)].at * pulse / pulseGap : 2.0 * k * pulse), dB = as ? l.rungs[(size_t) std::min (k, n - 1)].dB : -14 + 14 * std::min (1.0, k / (0.6 * (double) r.size()));
         const double f = hz * r[(size_t) k], high = std::clamp ((r[(size_t) k] * root * 1421 / 3000 - 0.55) / 0.45, 0.0, 1.0); const int after = (int) std::lround ((5 + 3 * high) * std::max (0.4, s.linger));
+        if (steps != nullptr) steps->push_back ({ f, at });
         for (int j = -2; j <= after; ++j)
         {
             const double loud = dB - (j < 0 ? -9.0 * j : 8 * (1 - 0.5 * high) * j / std::max (0.1, s.linger)) + 4 * s.scatter * chance.bell(), t = at + 3 * j * pulse + pulse * s.scatter * 1.2 * chance.bell(), seconds = pulse * 1.6 * (1 + 0.35 * high);
-            Pulse p { t - seconds / 2, f * std::exp2 ((0.02 + 0.5 * s.scatter) * chance.bell() / 12), 0.018 * high * s.slide + 0.10 * std::max (0.0, s.slide - 1), seconds, std::pow (10.0, loud / 20), 0.5 + 0.3 * std::sin (2.4 * k), chance.even() }; if (p.at >= 0 && loud > -50) y.push_back (p);
+            Pulse p { t - seconds / 2, f * std::exp2 ((0.02 + 0.5 * s.scatter) * chance.bell() / 12), 0.018 * high * s.slide + 0.10 * std::max (0.0, s.slide - 1), seconds, std::pow (10.0, loud / 20), 0.5 + 0.3 * std::sin (2.4 * k), chance.even(), k }; if (p.at >= 0 && loud > -50) y.push_back (p);
         }
     }
     std::sort (y.begin(), y.end(), [] (const Pulse& a, const Pulse& b) { return a.at < b.at; }); return y;
@@ -67,11 +71,11 @@ class Engine
 public:
     static constexpr int most = 6;
     void prepare (double r) { rate = r; ladders(); reset(); }
-    void reset() { for (auto& t : thrown) t = {}; for (auto& n : notes) n = {}; pool.clear(); pool.reserve (1024); chance = {}; count = 0; tick = 0; fresh = true; amount = {}; bend = 1; clusters = 0; for (int i = 0; i < 2; ++i) { side[i].tape.prepare (rate); side[i].echo.prepare (rate); side[i].plate.prepare (rate, i ? 1.063 : 1); } }
+    void reset() { for (auto& t : thrown) t = {}; for (auto& n : notes) n = {}; pool.clear(); pool.reserve (1024); steps.reserve (32); newest = 0; for (auto& f : flights) f.turn = -1; chance = {}; count = 0; tick = 0; fresh = true; amount = {}; bend = 1; clusters = 0; for (int i = 0; i < 2; ++i) { side[i].tape.prepare (rate); side[i].echo.prepare (rate); side[i].plate.prepare (rate, i ? 1.063 : 1); } }
     void on (double note, double velocity, const Settings& s)
     {
         auto* t = &thrown[0]; for (auto& q : thrown) { if (! q.live) { t = &q; break; } if (q.order < t->order) t = &q; }
-        *t = {}; t->live = t->held = true; t->note = (int) note; t->hz = hertz (note + 12 * s.octave + s.tune); t->loud = 0.25 + 0.75 * velocity / 0.8; t->ladder = s.ladder; t->order = ++count; t->clock = -s.wait;
+        *t = {}; t->live = t->held = true; t->note = (int) note; t->hz = hertz (note + 12 * s.octave + s.tune); t->loud = 0.25 + 0.75 * velocity / 0.8; t->ladder = s.ladder; t->order = ++count; t->clock = -s.wait; newest = t->order; for (auto& f : flights) f.turn = -1;
         if (s.under > 0) { auto* n = &notes[0]; for (auto& q : notes) if (q.level < n->level) n = &q; const double keep = n->level > 1e-3 ? n->phase : 0; *n = {}; n->note = (int) note; n->held = true; n->hz = hertz (note); n->loud = t->loud; n->phase = keep; }
     }
     void off (int note) { for (auto& t : thrown) if (t.note == note) t.held = false; for (auto& n : notes) if (n.note == note) n.held = false; }
@@ -80,7 +84,7 @@ public:
     {
         if (tick == 0) control (s);
         tick = (tick + 1) % 16; Pair y;
-        for (auto& t : thrown) if (t.live) { while (t.at < t.list.size() && t.list[t.at].at <= t.clock) { if (pool.size() < 1024) { pool.push_back ({ t.list[t.at], 0, t.loud }); } ++t.at; } t.clock += 1 / rate; }
+        for (auto& t : thrown) if (t.live) { while (t.at < t.list.size() && t.list[t.at].at <= t.clock) { if (pool.size() < 1024) { pool.push_back ({ t.list[t.at], 0, t.loud, 0, t.order }); } ++t.at; } t.clock += 1 / rate; }
         for (size_t i = 0; i < pool.size();)
         {
             auto& q = pool[i]; const auto& p = q.p; const double u = q.age / p.seconds; if (u >= 1) { pool[i] = pool.back(); pool.pop_back(); continue; }
@@ -91,14 +95,30 @@ public:
         return { through (side[0], y.left, s), through (side[1], y.right, s) };
     }
     /** For the picture: the tones sounding now. */
-    template <class F> void each (F f) const { for (auto& q : pool) f (q.p.hz, q.p.amp * std::sin (pi * std::min (1.0, q.age / q.p.seconds)), q.p.pan); }
+    template <class F> void each (F f) const { for (auto& q : pool) f (q.p.hz, q.p.amp * std::sin (pi * std::min (1.0, q.age / q.p.seconds)), q.p.pan); for (auto& n : notes) if (n.note >= 0) f (n.hz, 0.6 * n.level, 0.5); }
     bool busy() const { if (! pool.empty()) return true; for (auto& t : thrown) if (t.live) return true; for (auto& n : notes) if (n.note >= 0) return true; return false; }
     int thrownSoFar() const { return clusters; }
+    /** Every key let go, but what has been thrown is played out. */
+    void letGo() { for (auto& t : thrown) t.held = false; for (auto& n : notes) n.held = false; }
+    /** The clusters of the newest key, for the window to draw: written by the audio thread, a turn at a time, and read by the window's. turn is -1 until it is thrown. */
+    struct Flight { std::atomic<int> turn { -1 }, serial { 0 }, count { 0 }; std::atomic<float> start { 0 }; std::array<std::atomic<float>, 16> hz {}, at {}, lit {}; };
+    static constexpr int kept = 8; std::array<Flight, kept> flights; std::atomic<int> latest { 0 };
+    /** How brightly each of their steps is sounding. Call it once a block. */
+    void light()
+    {
+        std::array<std::array<float, 16>, kept> v {}; for (auto& q : pool) if (q.order == newest) { auto& x = v[(size_t) (q.p.turn % kept)][(size_t) (q.p.step & 15)]; x = std::max (x, (float) (std::min (1.0, q.p.amp * q.loud) * std::sin (pi * std::min (1.0, q.age / q.p.seconds)))); }
+        for (size_t i = 0; i < kept; ++i) for (size_t k = 0; k < 16; ++k) flights[i].lit[k] = v[i][k];
+    }
 private:
     struct Chain { Tape tape; Echo echo; Plate plate; };
     struct Thrown { bool live = false, held = false; int note = -1, ladder = 0, turn = 0; double hz = 0, loud = 1, clock = 0, due = 0; size_t at = 0; std::vector<Pulse> list; uint32_t order = 0; };
     struct Under { int note = -1; bool held = false; double hz = 0, loud = 0, level = 0, phase = 0; };
-    struct Sounding { Pulse p; double age, loud, phase = 0; };
+    struct Sounding { Pulse p; double age, loud, phase = 0; uint32_t order = 0; };
+    void show (const Thrown& t)
+    {
+        auto& f = flights[(size_t) (t.turn % kept)]; f.turn = -1; const int n = std::min (16, (int) steps.size()); for (int i = 0; i < n; ++i) { f.hz[(size_t) i] = (float) steps[(size_t) i].hz; f.at[(size_t) i] = (float) steps[(size_t) i].at; }
+        f.count = n; f.start = (float) t.due; f.serial = clusters + 1; latest = clusters + 1; f.turn.store (t.turn, std::memory_order_release);
+    }
     double through (Chain& k, double y, const Settings& s)
     {
         const double t = k.tape.next (y * 2, s.wobble); y += amount[4] * (0.5 * t * (1 + 1.3 * s.drive) - y); const double e = k.echo.next (y, s.echoTime, s.again), dry = y; y += amount[1] * e; y += amount[2] * 0.16 * k.plate.next (dry + amount[1] * e); y *= amount[3];
@@ -111,10 +131,10 @@ private:
         for (auto& t : thrown) if (t.live && t.clock >= t.due)
         {
             const bool more = s.goOn ? t.held || t.turn == 0 : t.turn < s.throws;
-            if (more) { auto fresh_ = cluster (t.hz, t.ladder, t.turn, s, chance); for (auto& p : fresh_) p.at += t.due; t.list.erase (t.list.begin(), t.list.begin() + (std::ptrdiff_t) t.at); t.at = 0; t.list.insert (t.list.end(), fresh_.begin(), fresh_.end()); std::sort (t.list.begin(), t.list.end(), [] (const Pulse& a, const Pulse& b) { return a.at < b.at; }); t.due += s.every * (s.change == faster ? std::pow (0.72, t.turn) : 1); ++t.turn; ++clusters; }
+            if (more) { steps.clear(); auto fresh_ = cluster (t.hz, t.ladder, t.turn, s, chance, &steps); for (auto& p : fresh_) { p.at += t.due; p.turn = t.turn; } if (t.order == newest) show (t); t.list.erase (t.list.begin(), t.list.begin() + (std::ptrdiff_t) t.at); t.at = 0; t.list.insert (t.list.end(), fresh_.begin(), fresh_.end()); std::sort (t.list.begin(), t.list.end(), [] (const Pulse& a, const Pulse& b) { return a.at < b.at; }); t.due += s.every * (s.change == faster ? std::pow (0.72, t.turn) : 1); ++t.turn; ++clusters; }
             else if (t.at >= t.list.size()) t.live = false;
         }
     }
-    std::array<Thrown, most> thrown; std::array<Under, most> notes; std::vector<Sounding> pool; Random chance; Chain side[2]; std::array<double, 5> amount {}; double rate = 48000, bend = 1, rise = 0, fall = 0; int tick = 0, clusters = 0; uint32_t count = 0; bool fresh = true;
+    std::array<Thrown, most> thrown; std::array<Under, most> notes; std::vector<Sounding> pool; Random chance; Chain side[2]; std::array<double, 5> amount {}; double rate = 48000, bend = 1, rise = 0, fall = 0; int tick = 0, clusters = 0; uint32_t count = 0, newest = 0; std::vector<Step> steps; bool fresh = true;
 };
 }

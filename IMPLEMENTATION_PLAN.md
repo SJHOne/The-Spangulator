@@ -1,6 +1,6 @@
 # The Spangulator (VST3)
 
-**Status:** 0.1.0 built and installed with a plain window, 2026-12-26; Stephen has tried it and likes the sound. Next: the proper window, manual, Help and About.. **From:** Stephen
+**Status:** 0.1.0 built and installed, 2026-12-26; Stephen likes the sound. The rendered window, cards, Play again and Drag as WAV are made, and he likes them. Next: drawing ladders and the tone knobs, then Help, About and the manual. **From:** Stephen
 
 A short cut to the "electronic spangles" added to the *Doctor Who* theme in 1967. They could probably be made in the Studio; this is the quick way, so one key or click throws a whole cluster, and there are few controls. Only the stepped tone clusters are wanted, not the hiss swell, noise bands or low throb also heard in the example.
 
@@ -16,6 +16,14 @@ Measured from the first 5 seconds of `Isolated Spangles (Experimental).mp3`: thr
 ## Decided by Stephen, 2026-12-26
 - All six trials are great, and the controls must be able to make them all. Presets 1 to 6 do.
 - One key press makes each; the key sets the starting pitch. Several clusters come from one press by Throws and Each Throw (faster, another direction, next ladder).
+
+- The window: a dark screen in a piece of studio equipment, each cluster drawn as rising steps that light up as they play.
+
+## Decided in building
+- The screen fits itself to the cluster, since one spans little more than an octave. The narrow strip beside it has the whole range, and chooses the pitch. The red button and the screen throw the last key again.
+- The steps and their lights come from the engine's own tones, not from a copy of the sums in the window. What has not been thrown yet is shown dim; a scattered one is only an example until it is thrown.
+- Drag as WAV exports the last phrase, as in Blown Reed, and goes on until every throw is over. Chance is thrown afresh each time, so a loosely scattered cluster differs a little from the one heard.
+- The sound of the six examples is unchanged, sample for sample, from the version Stephen approved.
 
 ## The plugin, as first proposed
 - **A key throws a cluster;** the key sets its lowest pitch, velocity its brightness and level. Also a big button in the window, which can be dragged to draw the climb.

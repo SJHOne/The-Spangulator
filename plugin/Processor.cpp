@@ -25,12 +25,56 @@ spangle::Settings SpangleProcessor::settings() const
 void SpangleProcessor::processBlock (AudioBuffer<float>& b, MidiBuffer& midi)
 {
     ScopedNoDenormals none; const int total = b.getNumSamples(); if (total == 0) return; findTempo(); keys.processNextMidiBuffer (midi, 0, total, true); auto s = settings(); auto* l = b.getWritePointer (0); auto* r = b.getNumChannels() > 1 ? b.getWritePointer (1) : nullptr; auto next = midi.begin();
+    const auto bend = [&] (double v) { bendBy = v; s.bend = std::pow (2.0, bendBy / 12); }; const auto on = [&] (int n, float v) { engine.on (n, v, s); lastKey = n; };
+    const SpinLock::ScopedTryLockType lock (replayLock); auto* r1 = lock.isLocked() ? replay.get() : nullptr; if (r1 != nullptr && ! replaying) r1 = nullptr;
+    const auto stop = [&] { if (r1 == nullptr) return; engine.allOff(); bend (0); replaying = false; r1 = nullptr; };
+    if (r1 != nullptr && ! r1->started) { r1->started = true; engine.allOff(); } if (halt.exchange (false)) stop();
+    const double each = 1 / getSampleRate();
     for (int i = 0; i < total; ++i)
     {
-        for (; next != midi.end() && (*next).samplePosition <= i; ++next) { const auto m = (*next).getMessage(); if (m.isNoteOn()) { engine.on (m.getNoteNumber(), m.getFloatVelocity(), s); lastKey = m.getNoteNumber(); } else if (m.isNoteOff()) engine.off (m.getNoteNumber()); else if (m.isPitchWheel()) { bendBy = 2.0 * (m.getPitchWheelValue() - 8192) / 8192; s.bend = std::pow (2.0, bendBy / 12); } else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allOff(); }
-        const auto y = engine.next (s); if (r != nullptr) { l[i] = (float) y.left; r[i] = (float) y.right; } else l[i] = (float) (0.5 * (y.left + y.right));
+        for (; next != midi.end() && (*next).samplePosition <= i; ++next)
+        {
+            const auto m = (*next).getMessage();
+            if (m.isNoteOn()) { stop(); recorder.key (true, m.getNoteNumber(), m.getFloatVelocity(), clock, 0, (float) bendBy); on (m.getNoteNumber(), m.getFloatVelocity()); }
+            else if (m.isNoteOff()) { recorder.key (false, m.getNoteNumber(), 0, clock, 0, 0); if (r1 == nullptr) engine.off (m.getNoteNumber()); }
+            else if (m.isPitchWheel()) { const double v = 2.0 * (m.getPitchWheelValue() - 8192) / 8192; stop(); bend (v); recorder.control (Phrase::bend, (float) v, clock); }
+            else if (m.isAllNotesOff() || m.isAllSoundOff()) { stop(); recorder.allOff (clock); engine.allOff(); }
+        }
+        if (r1 != nullptr)
+        {
+            auto& q = *r1; for (; q.next < q.phrase.events.size() && q.phrase.events[q.next].at <= q.at; ++q.next) { const auto& e = q.phrase.events[q.next]; if (e.kind == Phrase::on) on (e.note, e.value); else if (e.kind == Phrase::off) engine.off (e.note); else if (e.kind == Phrase::bend) bend (e.value); }
+            if (q.at < q.phrase.seconds) q.at += each; else { engine.letGo(); if (! engine.busy()) { bend (0); replaying = false; r1 = nullptr; } }                  // what was thrown is played out
+        }
+        clock += each; const auto y = engine.next (s); if (r != nullptr) { l[i] = (float) y.left; r[i] = (float) y.right; } else l[i] = (float) (0.5 * (y.left + y.right));
     }
+    recorder.time (clock); engine.light(); level = jmax (b.getMagnitude (0, total), level * (float) std::exp (-total * each / 0.25));
     midi.clear(); for (int c = 2; c < b.getNumChannels(); ++c) b.clear (c, 0, total); int n = 0; engine.each ([&] (double hz, double loud, double) { if (n < dots) { now[(size_t) n].hz = (float) hz; now[(size_t) n++].loud = (float) loud; } }); for (; n < dots; ++n) now[(size_t) n].loud = 0;
+}
+void SpangleProcessor::playAgain()
+{
+    if (replaying) { halt = true; return; } auto q = std::make_unique<Replay>(); q->phrase = recorder.copy(); if (q->phrase.empty()) return;
+    { const SpinLock::ScopedLockType lock (replayLock); std::swap (q, replay); halt = false; replaying = true; }
+}
+AudioBuffer<float> SpangleProcessor::rendered (const Phrase& p, double rate) const
+{
+    if (p.empty()) return {}; auto e = std::make_unique<spangle::Engine>(); e->prepare (rate); auto s = settings(); s.bend = 1;
+    const int last = (int) (p.seconds * rate), most = last + (int) (rate * 90), patience = (int) (rate * (s.echo > 0 ? s.echoTime + 0.3 : s.plate > 0 ? 0.75 : 0.25)); AudioBuffer<float> y (2, most); auto *l = y.getWritePointer (0), *r = y.getWritePointer (1); size_t next = 0; int n = 0, quiet = 0;
+    for (; n < most; ++n)
+    {
+        for (; next < p.events.size() && p.events[next].at * rate <= n; ++next) { const auto& v = p.events[next]; if (v.kind == Phrase::on) e->on (v.note, v.value, s); else if (v.kind == Phrase::off) e->off (v.note); else if (v.kind == Phrase::bend) s.bend = std::pow (2.0, v.value / 12); }
+        if (n == last) e->letGo(); const auto o = e->next (s); l[n] = (float) o.left; r[n] = (float) o.right; if (n < last) continue; quiet = std::max (std::abs (o.left), std::abs (o.right)) < 0.0003 && (quiet > 0 || ! e->busy()) ? quiet + 1 : 0; if (quiet >= patience) break;
+    }
+    const bool cut = n >= most; n = jlimit (1, most, n - jmax (0, quiet - (int) (rate * 0.02))); y.setSize (2, n, true); const int fade = jmin (n, (int) (rate * (cut ? 2 : 0.05))); y.applyGainRamp (n - fade, fade, 1, 0); return y;
+}
+bool SpangleProcessor::writeWav (const File& f) const
+{
+    const auto y = rendered (recorder.copy(), 48000); if (y.getNumSamples() == 0 || ! f.getParentDirectory().createDirectory() || ! f.deleteFile()) return false; std::unique_ptr<OutputStream> out = f.createOutputStream(); if (out == nullptr) return false;
+    WavAudioFormat wav; auto w = wav.createWriterFor (out, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (2).withBitsPerSample (24)); return w != nullptr && w->writeFromAudioSampleBuffer (y, 0, y.getNumSamples());
+}
+String SpangleProcessor::describe (int i) const
+{
+    if (! kept (i)) return "Empty"; const auto& all = spangle::ladders(); const char* ways[] = { "", "down", "there and back", "scattered" }; StringArray s { String (all[(size_t) jlimit (0, (int) all.size() - 1, roundToInt (stored (i, "ladder")))].name).replace (", ", " ") }; s.add (ways[jlimit (0, 3, roundToInt (stored (i, "way")))]);
+    if (stored (i, "goon") > 0.5f) s.add ("while held"); else if (const int n = roundToInt (stored (i, "throws")); n > 1) s.add (String (n) + " throws"); if (stored (i, "under") > 0) s.add ("note beneath"); for (auto* id : { "echo", "plate" }) if (stored (i, id) > 0.5f) s.add (id); s.removeEmptyStrings(); return s.joinIntoString (", ");
 }
 AudioProcessorEditor* SpangleProcessor::createEditor() { return new SpangleEditor (*this); }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SpangleProcessor(); }

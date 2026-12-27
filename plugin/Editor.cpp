@@ -1,23 +1,163 @@
 #include "Editor.h"
 using namespace juce;
-static const Colour ink (0xff20242c), glow (0xff9fd8ff), brass (0xffc08a2e);
+static const Colour glow (0xff9fd8ff), glass (0xff0a0f16);
+static double hertz (double key) { return 440 * std::pow (2.0, (key - 69) / 12); }
 
-void Screen::look() { for (auto& m : trail) m.x -= 3; trail.erase (std::remove_if (trail.begin(), trail.end(), [] (const Mark& m) { return m.x < -5; }), trail.end()); for (auto& d : p.now) if (d.loud > 0.01f && trail.size() < 6000) trail.push_back ({ (float) getWidth() - 14, d.hz, d.loud }); repaint(); }
+// The screen.
+Screen::Screen (SpangleProcessor& q) : p (q) { setTitle ("Screen"); setTooltip ("Each cluster is a stair, and its steps light up as they sound. Press to throw the last key again"); setMouseCursor (MouseCursor::PointingHandCursor); }
+float Screen::across (double t) const { return 34 + (float) (t / seconds) * ((float) getWidth() - 48); }
+float Screen::heightOf (double hz) const { return (float) getHeight() - 14 - (float) (std::log2 (hz / bottom) / std::log2 (ceiling / bottom)) * ((float) getHeight() - 28); }
+int Screen::alight() const { int n = 0; for (auto& s : stairs) for (float v : s.lit) n += v > 0.05f; return n; }
+void Screen::plan (const spangle::Settings& s, int key)
+{
+    planned.clear(); spangle::Random chance; double due = 0; const int n = s.goOn ? 4 : s.throws; for (int t = 0; t < n; ++t) { Stair q; q.start = due; spangle::cluster (hertz (key + 12 * s.octave + s.tune), s.ladder, t, s, chance, &q.steps); planned.push_back (std::move (q)); due += s.every * (s.change == spangle::faster ? std::pow (0.72, t) : 1); }
+}
+void Screen::look()
+{
+    const auto s = p.settings(); const int key = p.lastKey; const auto& e = p.picture(); std::vector<double> now { (double) s.ladder, (double) s.way, s.pulse, s.length, (double) s.octave, s.tune, (double) s.throws, (double) s.change, s.every, (double) s.goOn, s.wait };
+    if (now != made) { if (! made.empty()) since = e.latest; made = now; plan (s, key); keyShown = key; } else if (key != keyShown) { keyShown = key; plan (s, key); }
+    auto was = std::move (stairs); stairs = planned; int newest = -1; for (auto& f : e.flights) if (f.serial > since) newest = jmax (newest, f.turn.load());
+    for (auto& f : e.flights)
+    {
+        const int turn = f.turn.load (std::memory_order_acquire); if (turn < 0 || f.serial <= since || (s.goOn && turn <= newest - 4)) continue; const size_t at = (size_t) (s.goOn ? turn % 4 : turn); if (at >= stairs.size()) continue; auto& q = stairs[at]; const int n = jlimit (0, 16, f.count.load()); q.steps.clear(); q.thrown = true; if (! s.goOn) q.start = f.start;
+        for (int i = 0; i < n; ++i) { q.steps.push_back ({ f.hz[(size_t) i], f.at[(size_t) i] }); q.lit[(size_t) i] = f.lit[(size_t) i]; }
+    }
+    for (size_t i = 0; i < stairs.size() && i < was.size(); ++i) for (size_t k = 0; k < 16; ++k) stairs[i].lit[k] = jmax (stairs[i].lit[k], was[i].lit[k] * 0.86f);
+    // The view fits what is there, and glides to it.
+    double lo = 1e9, hi = 1, end = 1.4; for (auto& q : stairs) for (auto& k : q.steps) { lo = jmin (lo, k.hz); hi = jmax (hi, k.hz); end = jmax (end, s.wait + q.start + k.at + 3 * s.pulse); } if (lo > hi) return;
+    const double middle = std::log2 (lo * hi) / 2, half = jmax (0.6, std::log2 (hi / lo) * 0.56), k = settled ? 0.22 : 1; settled = true; bottom *= std::pow (std::exp2 (middle - half) / bottom, k); ceiling *= std::pow (std::exp2 (middle + half) / ceiling, k); seconds += k * (end - seconds); wait = s.wait; step = 2 * s.pulse; quicker = s.change == spangle::faster; repaint();
+}
 void Screen::paint (Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat(); g.setColour (Colour (0xff0c1016)); g.fillRoundedRectangle (r, 9); g.setColour (glow.withAlpha (0.10f)); for (int k = 36; k <= 108; k += 12) { const float y = heightOf (MidiMessage::getMidiNoteInHertz (k)); g.drawHorizontalLine ((int) y, 34, r.getWidth() - 8); }
-    g.setFont (FontOptions (11.0f)); g.setColour (glow.withAlpha (0.5f)); for (int k = 36; k <= 108; k += 12) g.drawText (MidiMessage::getMidiNoteName (k, true, true, 3), 7, (int) heightOf (MidiMessage::getMidiNoteInHertz (k)) - 7, 28, 14, Justification::left);
-    for (auto& m : trail) { const float v = jlimit (0.0f, 1.0f, std::pow (m.loud, 0.5f)), y = heightOf (m.hz); g.setColour (glow.withAlpha (0.18f * v)); g.fillEllipse (m.x - 6, y - 6, 12, 12); g.setColour (glow.interpolatedWith (Colours::white, v).withAlpha (0.25f + 0.75f * v)); g.fillEllipse (m.x - 2, y - 2, 4, 4); }
-    if (trail.empty()) { g.setColour (glow.withAlpha (0.7f)); g.setFont (FontOptions (15.0f)); g.drawText ("Press a key, or press here, to throw a cluster", r, Justification::centred); }
+    const auto r = getLocalBounds().toFloat(); const float w = r.getWidth(), h = r.getHeight(); Path edge; edge.addRoundedRectangle (r, 12); g.reduceClipRegion (edge); g.setGradientFill (ColourGradient (Colour (0xff101a26), w / 2, h / 2, glass, 0, 0, true)); g.fillRect (r);
+    g.setFont (art::face (9)); for (int n = 0; n < 128; ++n) { const float y = heightOf (hertz (n)); if (y < 4 || y > h - 4) continue; const bool c = n % 12 == 0; g.setColour (glow.withAlpha (c ? 0.20f : 0.045f)); g.fillRect (30.0f, y, w - 30, 0.8f); if (c) { g.setColour (glow.withAlpha (0.65f)); g.drawText (MidiMessage::getMidiNoteName (n, true, true, 3), Rectangle<float> (7, y - 7, 24, 14), Justification::centredLeft); } }
+    const double each = seconds > 12 ? 2 : seconds > 5 ? 1 : seconds > 2.4 ? 0.5 : 0.25; g.setColour (glow.withAlpha (0.055f)); for (double t = 0; t < seconds * 1.1; t += each) g.fillRect (across (t), 0.0f, 0.8f, h);
+    int turn = 0; for (auto& q : stairs)
+    {
+        const float wide = jmax (2.5f, (across (step * (quicker ? std::pow (0.63, turn) : 1)) - across (0)) - 1.5f); ++turn;
+        for (size_t i = 0; i < q.steps.size() && i < 16; ++i)
+        {
+            const float v = std::sqrt (jlimit (0.0f, 1.0f, q.lit[i])), x = across (wait + q.start + q.steps[i].at) - wide / 2, y = heightOf (q.steps[i].hz), dim = q.thrown ? 0.42f : 0.26f;
+            g.setGradientFill (ColourGradient (glow.withAlpha (0.10f + 0.42f * v), 0, y, glow.withAlpha (0.015f + 0.06f * v), 0, h, false)); g.fillRect (x, y, wide, h - y);
+            if (v > 0.03f) { g.setGradientFill (ColourGradient (glow.withAlpha (0.55f * v), x + wide / 2, y, glow.withAlpha (0.0f), x + wide / 2 + 13 + wide * 0.6f, y, true)); g.fillEllipse (Rectangle<float> (wide * 1.2f + 26, wide * 1.2f + 26).withCentre ({ x + wide / 2, y })); }
+            g.setColour (glow.interpolatedWith (Colours::white, v).withAlpha (dim + (1 - dim) * v)); g.fillRoundedRectangle (x, y - 1.5f, wide, 3.2f, 1.2f);
+        }
+    }
+    Path shine; shine.startNewSubPath (0, 0); shine.lineTo (w * 0.46f, 0); shine.quadraticTo (w * 0.24f, h * 0.28f, 0, h * 0.62f); shine.closeSubPath(); g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.055f), 0, 0, Colours::white.withAlpha (0.0f), h * 0.17f, h * 0.42f, false)); g.fillPath (shine);
 }
-void Screen::mouseDown (const MouseEvent& e) { held = keyAt (e.position.y) - 12 * (int) p.value ("octave"); held = jlimit (0, 127, held); p.keys.noteOn (1, held, 0.8f); }
+void Screen::mouseDown (const MouseEvent&) { held = p.lastKey; p.keys.noteOn (1, held, 0.8f); }
 void Screen::mouseUp (const MouseEvent&) { if (held >= 0) p.keys.noteOff (1, held, 0); held = -1; }
 
-SpangleEditor::SpangleEditor (SpangleProcessor& q) : AudioProcessorEditor (q), p (q), screen (q), panel (q.state, {
-    { "Cluster", 0, 0, 12, { "ladder", "way", "speed", "length", "slide", "scatter", "linger", "octave", "tune" } }, { "Throws", 0, 1, 12, { "throws", "change", "every", "everysync", "goon", "under", "wait" } }, { "Tape echo", 0, 2, 7, { "echo", "echosync", "echotime", "again", "echomuch", "drive" } }, { "Plate", 7, 2, 5, { "plate", "platetime", "platemuch", "output" } } }, ink, brass, Colour (0x70ffffff))
+// The strip of pitches.
+Pitches::Pitches (SpangleProcessor& q, Screen& s) : p (q), screen (s) { setTitle ("Pitches"); setTooltip ("The whole range of pitch. Press anywhere on it to throw a cluster from there. The brighter part is what the screen shows"); setMouseCursor (MouseCursor::PointingHandCursor); }
+void Pitches::paint (Graphics& g)
 {
-    addAndMakeVisible (all); all.setInterceptsMouseClicks (false, true); all.addAndMakeVisible (screen); all.addAndMakeVisible (panel); all.addAndMakeVisible (list); list.setTextWhenNothingSelected ("Presets"); list.setTitle ("Presets"); list.setLookAndFeel (&panel.look); int i = 0; for (auto& s : p.presets()) list.addItem (s.name, ++i); list.onChange = [this] { p.usePreset (list.getSelectedId() - 1); };
-    setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) width / height); setResizeLimits (width * 2 / 3, height * 2 / 3, width * 2, height * 2); setSize (width, height); startTimerHz (40);
+    const auto r = getLocalBounds().toFloat(); const float w = r.getWidth(); Path edge; edge.addRoundedRectangle (r, 6); g.reduceClipRegion (edge); g.setColour (glass); g.fillRect (r); { const float a = heightOf (screen.high()), b = heightOf (screen.low()); g.setColour (glow.withAlpha (0.13f)); g.fillRect (0.0f, a, w, b - a); }
+    g.setFont (art::face (8.5f)); for (int n = 36; n < 127; n += 12) { const float y = heightOf (hertz (n)); g.setColour (glow.withAlpha (0.25f)); g.fillRect (0.0f, y, 9.0f, 0.8f); g.setColour (glow.withAlpha (0.65f)); g.drawText (MidiMessage::getMidiNoteName (n, true, true, 3), Rectangle<float> (12, y - 7, w - 12, 14), Justification::centredLeft); }
+    const float key = heightOf (hertz (p.lastKey + 12 * p.value ("octave") + p.value ("tune"))); Path mark; mark.addTriangle (w, key - 4, w, key + 4, w - 7, key); g.setColour (Colour (0xffe8553a)); g.fillPath (mark);
+    for (auto& d : p.now) if (d.loud > 0.01f) { const float v = std::sqrt (jlimit (0.0f, 1.0f, d.loud.load())), y = heightOf (d.hz); g.setColour (glow.withAlpha (0.25f * v)); g.fillEllipse (-6, y - 5, w * 0.7f, 10); g.setColour (glow.interpolatedWith (Colours::white, v).withAlpha (v)); g.fillRect (0.0f, y - 0.8f, w * 0.45f, 1.6f); }
 }
-void SpangleEditor::paint (Graphics& g) { g.fillAll (Colour (0xffb9bec4)); g.addTransform (AffineTransform::scale ((float) getWidth() / width)); g.setColour (ink); g.setFont (FontOptions (25.0f, Font::bold)); g.drawText ("The Spangulator", 18, 10, 300, 30, Justification::left); }
-void SpangleEditor::resized() { all.setTransform (AffineTransform::scale ((float) getWidth() / width)); all.setBounds (0, 0, width, height); list.setBounds (606, 11, 320, 28); screen.setBounds (18, 48, width - 36, 196); panel.setBounds (18, 256, 12 * Panel::wide, 3 * (Panel::head + Panel::tall + Panel::gap)); }
+void Pitches::mouseDown (const MouseEvent& e) { held = jlimit (0, 127, keyAt (e.position.y) - 12 * (int) p.value ("octave")); p.keys.noteOn (1, held, 0.8f); }
+void Pitches::mouseUp (const MouseEvent&) { if (held >= 0) p.keys.noteOff (1, held, 0); held = -1; }
+
+// The big red button.
+void Thrower::buttonStateChanged() { if (isDown() && held < 0) { held = p.lastKey; p.keys.noteOn (1, held, 0.8f); } else if (! isDown() && held >= 0) { p.keys.noteOff (1, held, 0); held = -1; } }
+void Thrower::paintButton (Graphics& g, bool over, bool down)
+{
+    if (down) { g.setImageResamplingQuality (Graphics::mediumResamplingQuality); pushed.draw (g, 1); } const auto c = getLocalBounds().toFloat().getCentre(); if (down) { g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.10f), c, Colours::black.withAlpha (0.52f), c.translated (42, 0), true)); g.fillEllipse (Rectangle<float> (82, 82).withCentre (c)); } if (over && ! down) { g.setColour (Colours::white.withAlpha (0.07f)); g.fillEllipse (Rectangle<float> (80, 80).withCentre (c)); } if (hasKeyboardFocus (true)) { g.setColour (art::gilt); g.drawEllipse (Rectangle<float> (104, 104).withCentre (c), 1.5f); }
+}
+
+// The cards.
+Card::Card (SpangleProcessor& p, int i) : processor (p), index (i) { setMouseCursor (MouseCursor::PointingHandCursor); setRepaintsOnMouseActivity (true); refresh(); }
+void Card::refresh() { setTitle ("Store " + String (index + 1) + ": " + processor.describe (index)); setTooltip (processor.kept (index) ? processor.describe (index) + ". Click to bring it back; then Play again plays your last phrase with it. Right-click to replace or clear it" : "Empty. Click to keep the present sound here"); repaint(); }
+void Card::choose (int what) { if (what == 1) processor.keep (index); else if (what == 2) processor.clear (index); else if (what == 3) processor.recall (index); }
+void Card::mouseDown (const MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu()) return; PopupMenu m; const bool full = processor.kept (index); m.addItem (3, "Use", full); m.addItem (1, full ? "Replace with the present sound" : "Keep the present sound here"); m.addItem (2, "Clear", full);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<Card> (this)] (int r) { if (safe != nullptr) safe->choose (r); });
+}
+void Card::mouseUp (const MouseEvent& e) { if (! e.mods.isPopupMenu() && getLocalBounds().contains (e.getPosition())) choose (processor.kept (index) ? 3 : 1); }
+void Card::paint (Graphics& g)
+{
+    // Laid down by hand: never quite straight.
+    const float turned[] = { -0.7f, 0.8f, -0.3f, 0.6f, -0.9f, 0.3f, 0.9f, -0.5f }; const auto r = getLocalBounds().toFloat().reduced (3, 2.5f); g.addTransform (AffineTransform::rotation (degreesToRadians (turned[index]), r.getCentreX(), r.getCentreY()));
+    for (int k = 3; k > 0; --k) { g.setColour (Colours::black.withAlpha (0.16f)); g.fillRoundedRectangle (r.translated (0.6f * (float) k, 0.8f * (float) k), 1.5f); }
+    const bool full = processor.kept (index); g.setColour (isMouseOver() ? Colour (0xfffbf2d8) : Colour (0xffe6dcc2)); g.fillRect (r); g.setColour (Colour (0x507896aa)); for (int k = 0; k < 3; ++k) g.fillRect (r.getX(), r.getY() + 26 + 13 * (float) k, r.getWidth(), 0.7f);
+    g.setFont (art::face (12, true)); g.setColour (full ? art::red : art::ink.withAlpha (0.5f)); g.drawText (String (index + 1), r.reduced (5, 3).removeFromTop (15), Justification::left); if (! full) return;
+    // The stair in small, as many times as it is thrown.
+    const auto n = [&] (const char* id) { return roundToInt (processor.stored (index, id)); }; const bool on = n ("goon") > 0; g.setFont (art::face (10)); g.setColour (art::pencil); if (on || n ("throws") > 1) g.drawText (on ? String ("held") : String::fromUTF8 ("\xc3\x97") + String (n ("throws")), r.reduced (5, 3).removeFromTop (15), Justification::right);
+    const auto& all = spangle::ladders(); const auto& l = all[(size_t) jlimit (0, (int) all.size() - 1, n ("ladder"))]; const int many = jmin ((int) l.rungs.size(), l.usual); spangle::Settings s; s.ladder = n ("ladder"); s.way = n ("way"); spangle::Random chance; std::vector<spangle::Step> steps; spangle::cluster (1, s.ladder, 0, s, chance, &steps); double lo = 1e9, hi = 0; for (auto& k : steps) { lo = jmin (lo, k.hz); hi = jmax (hi, k.hz); }
+    const auto box = Rectangle<float> (r.getX() + 9, r.getY() + 20, r.getWidth() - 18, 28); const float wide = box.getWidth() / (float) jmax (1, many); for (size_t k = 0; k < steps.size(); ++k) { const float y = box.getBottom() - 3 - (box.getHeight() - 5) * (float) (std::log2 (steps[k].hz / lo) / std::log2 (hi / lo)); g.setColour (Colour (0x302b5f86)); g.fillRect (box.getX() + wide * (float) k, y, wide - 0.8f, box.getBottom() - y); g.setColour (Colour (0xff2b5f86)); g.fillRect (box.getX() + wide * (float) k, y, wide - 0.8f, 1.8f); }
+    g.setFont (art::face (8.5f, false, true)); g.setColour (art::pencil); g.drawFittedText (l.name, r.reduced (3, 2).removeFromBottom (13).toNearestInt(), Justification::centred, 1, 0.7f);
+}
+
+void Handle::paint (Graphics& g)
+{
+    // A luggage label.
+    g.addTransform (AffineTransform::rotation (-0.008f, (float) getWidth() / 2, (float) getHeight() / 2)); const auto r = getLocalBounds().toFloat().reduced (2, 2.5f); Path p; p.startNewSubPath (r.getX() + 11, r.getY()); p.lineTo (r.getTopRight()); p.lineTo (r.getBottomRight()); p.lineTo (r.getX() + 11, r.getBottom()); p.lineTo (r.getX(), r.getBottom() - 8); p.lineTo (r.getX(), r.getY() + 8); p.closeSubPath();
+    for (int k = 3; k > 0; --k) { g.setColour (Colours::black.withAlpha (0.16f)); g.fillPath (p, AffineTransform::translation (0.6f * (float) k, 0.7f * (float) k)); } g.setColour (Colour (isMouseOver() ? 0xffdcb87c : 0xffceaa70)); g.fillPath (p);
+    const Point<float> eye (r.getX() + 13, r.getCentreY()); g.setColour (art::red); g.fillEllipse (Rectangle<float> (10, 10).withCentre (eye)); g.setColour (Colour (0xff1e140e)); g.fillEllipse (Rectangle<float> (4, 4).withCentre (eye)); g.setColour (art::ink); g.setFont (art::face (12.5f)); g.drawText ("Drag as WAV", r, Justification::centred);
+}
+void Handle::mouseDrag (const MouseEvent& e)
+{
+    if (! isEnabled() || dragging || e.getDistanceFromDragStart() < 6 || make == nullptr) return;
+    dragging = true; if (const auto f = make(); f.existsAsFile()) DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this);
+}
+
+File SpangleEditor::inDocuments() const { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("The Spangulator").getNonexistentChildFile ("Phrase " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S"), ".wav"); }
+void SpangleEditor::save()
+{
+    chooser = std::make_unique<FileChooser> ("Save the last phrase", inDocuments(), "*.wav");
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { const auto f = c.getResult(); if (f != File() && ! p.writeWav (f.withFileExtension ("wav"))) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "The Spangulator", "That file could not be written."); });
+}
+
+// The controls.
+void SpangleEditor::common (Component& c, SettableTooltipClient& t, const char* id, const char* tip) { c.setTitle (p.state.getParameter (id)->getName (64)); t.setTooltip (tip); content.addAndMakeVisible (c); }
+void SpangleEditor::knob (int x, int y, const char* id, const char* text, const char* tip)
+{
+    Control c; auto* q = p.state.getParameter (id); auto s = std::make_unique<Slider> (Slider::RotaryHorizontalVerticalDrag, Slider::TextBoxBelow); s->setTextBoxStyle (Slider::TextBoxBelow, false, 66, 15); s->setColour (Slider::textBoxTextColourId, Colour (0xff15171a)); s->setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack); s->setBounds (x - 33, y + 34, 66, 73); common (*s, *s, id, tip); c.slider = std::make_unique<State::SliderAttachment> (p.state, id, *s);
+    if (const auto unit = q->getLabel(); unit == "c/s" || unit == "ms" || unit == "dB" || unit == "s") s->setTextValueSuffix (" " + unit); s->setDoubleClickReturnValue (true, q->convertFrom0to1 (q->getDefaultValue())); c.label = text; c.part = std::move (s); add (std::move (c), id);
+}
+void SpangleEditor::lever (int x, int y, int w, const char* id, const char* text, const char* tip) { Control c; auto b = std::make_unique<ToggleButton> (text); b->setBounds (x - 9, y - 6, w + 9, 46); common (*b, *b, id, tip); c.button = std::make_unique<State::ButtonAttachment> (p.state, id, *b); c.part = std::move (b); add (std::move (c), id); }
+void SpangleEditor::choice (int x, int y, int w, const char* id, const char* text, const char* tip) { Control c; auto b = std::make_unique<ComboBox>(); b->addItemList (dynamic_cast<AudioParameterChoice*> (p.state.getParameter (id))->choices, 1); b->setBounds (x, y, w, 24); common (*b, *b, id, tip); c.box = std::make_unique<State::ComboBoxAttachment> (p.state, id, *b); c.label = text; c.part = std::move (b); add (std::move (c), id); }
+
+SpangleEditor::SpangleEditor (SpangleProcessor& q) : AudioProcessorEditor (q), screen (q), pitches (q, screen), thrower (q), p (q)
+{
+    setLookAndFeel (&style); addAndMakeVisible (content); content.setInterceptsMouseClicks (false, true); content.addAndMakeVisible (screen); screen.setBounds (134, 70, 746, 226); content.addAndMakeVisible (pitches); pitches.setBounds (72, 70, 46, 226); content.addAndMakeVisible (thrower); thrower.setBounds (910, 118, 116, 116); thrower.setTooltip ("Throws the last key again. Hold it down as you would a key");
+    presets.getProperties().set ("framed", true); { int i = 0; for (auto& s : p.presets()) presets.addItem (s.name, ++i); } presets.setTextWhenNothingSelected ("Choose a sound"); presets.setTitle ("Presets"); content.addAndMakeVisible (presets); presets.setBounds (212, 9, 250, 24); presets.onChange = [this] { p.usePreset (presets.getSelectedItemIndex()); };
+    struct K { int x; const char *id, *name, *help; }; const auto row = [this] (int y, std::initializer_list<K> l) { for (auto& k : l) knob (k.x, y, k.id, k.name, k.help); };
+
+    int y = 406; groups.push_back ({ "The cluster", { 14, y, 650, 118 } }); choice (28, y + 32, 176, "ladder", "", "The pitches it climbs. The measured ones keep the uneven steps and timing of the example; the rest are in tune"); choice (28, y + 80, 176, "way", "Direction", "Up, down, up by every other step and back by the rest, or in no order");
+    row (y, { { 262, "speed", "Speed", "How many pulses a second. A new step comes on about every second pulse" }, { 346, "length", "Length", "How many steps. In the middle is each ladder's usual number" }, { 430, "slide", "Slide", "How far the higher tones slide upwards as they sound. Past the middle, all of them swoop" }, { 514, "scatter", "Scatter", "How loosely it is thrown: in time, pitch and loudness" }, { 598, "linger", "Linger", "How long each step goes on repeating after its peak" } });
+    groups.push_back ({ "The key", { 672, y, 414, 118 } });
+    row (y, { { 718, "octave", "Octave", "Moves the clusters up or down against the key" }, { 798, "tune", "Tune", "And in semitones" }, { 878, "under", "Note beneath", "A plain note at the key's own pitch, for as long as it is held" }, { 958, "wait", "Wait", "How long after the key the first cluster is thrown, in seconds" }, { 1038, "output", "Output", "Loudness" } });
+
+    y = 532; groups.push_back ({ "Throws", { 14, y, 420, 118 } }); lever (28, y + 50, 100, "goon", "While held", "Goes on throwing for as long as the key is down"); choice (144, y + 32, 132, "change", "Each throw", "What is different from one throw to the next"); choice (144, y + 80, 132, "everysync", "Step", "The time between throws: in time with the song, or free");
+    row (y, { { 324, "throws", "Throws", "How many clusters one key throws" }, { 394, "every", "Every", "When it is free: the seconds from one throw to the next" } });
+    groups.push_back ({ "Tape echo", { 442, y, 398, 118 } }); lever (456, y + 24, 62, "echo", "On", "Repeats off tape"); choice (458, y + 80, 104, "echosync", "Step", "In time with the song, or free");
+    row (y, { { 602, "echotime", "Time", "When it is free: the time between repeats" }, { 668, "again", "Repeats", "How much goes round again" }, { 734, "echomuch", "Amount", "How loud the repeats are" }, { 800, "drive", "Drive", "How far the tape is recorded too loud" } });
+    groups.push_back ({ "Plate", { 848, y, 238, 118 } }); lever (862, y + 50, 62, "plate", "On", "A big metal plate, for reverberation"); row (y, { { 968, "platetime", "Length", "How long it lasts" }, { 1042, "platemuch", "Amount", "How loud it is" } });
+
+    for (int i = 0; i < SpangleProcessor::stores; ++i) { auto* c = cards.add (new Card (p, i)); content.addAndMakeVisible (c); c->setBounds (18 + 85 * i, 326, 82, 72); }
+    content.addAndMakeVisible (again); again.setBounds (706, 330, 116, 28); again.setTooltip ("Plays your last phrase again with the sound as it is now. Press again to stop"); again.onClick = [this] { p.playAgain(); };
+    content.addAndMakeVisible (keeper); keeper.setBounds (706, 366, 116, 28); keeper.setTooltip ("Puts everything you have set on the first empty card. It is saved with the song"); keeper.onClick = [this] { for (int i = 0; i < SpangleProcessor::stores; ++i) if (! p.kept (i)) { p.keep (i); break; } };
+    content.addAndMakeVisible (handle); handle.setBounds (834, 327, 244, 34); handle.setMouseCursor (MouseCursor::DraggingHandCursor); handle.setRepaintsOnMouseActivity (true); handle.setTooltip ("Drag from here to a track or a folder: the last phrase you played, with the sound as it is now, until every throw is over. A phrase ends when no key has been down for two seconds. The file is kept in Documents, The Spangulator"); handle.make = [this] { const auto f = inDocuments(); return p.writeWav (f) ? f : File(); };
+    content.addAndMakeVisible (saver); saver.setBounds (836, 366, 240, 28); saver.setTooltip ("Saves the last phrase you played where you choose"); saver.onClick = [this] { save(); };
+    setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) width / height); setResizeLimits (width * 2 / 3, height * 2 / 3, width * 2, height * 2); setSize (width, height); timerCallback(); startTimerHz (40);
+}
+void SpangleEditor::timerCallback()
+{
+    if (const int n = p.changes; n != seen) { seen = n; bool space = false; for (auto* c : cards) c->refresh(); for (int i = 0; i < SpangleProcessor::stores; ++i) space |= ! p.kept (i); keeper.setEnabled (space); }
+    const bool any = p.recorder.any(); again.setEnabled (any); saver.setEnabled (any); handle.setEnabled (any); handle.setAlpha (any ? 1.0f : 0.55f); again.setButtonText (p.replaying ? "Stop" : "Play again"); screen.look(); pitches.repaint();
+    const float dB = Decibels::gainToDecibels (p.level.load(), -50.0f); const int now = roundToInt (116 * jlimit (0.0f, 1.0f, (dB + 50) / 50)), lit = jmin (10, screen.alight()); const auto say = any ? "Last key: " + MidiMessage::getMidiNoteName (p.lastKey, true, true, 3) : String (reminder);
+    if (now != bar || say != said) { bar = now; said = say; repaint (0, 0, getWidth(), getHeight() * 44 / height); } if (lit != lamp) { lamp = lit; const float k = (float) getWidth() / width; repaint (Rectangle<float> (940 * k, 72 * k, 56 * k, 46 * k).toNearestInt()); }
+}
+void SpangleEditor::paint (Graphics& g)
+{
+    g.addTransform (AffineTransform::scale ((float) getWidth() / width)); g.setImageResamplingQuality (Graphics::mediumResamplingQuality); backdrop.draw (g, 0);
+    if (lamp > 0) { const float v = 0.35f + 0.065f * (float) lamp; g.setGradientFill (ColourGradient (Colour (0xffffb050).withAlpha (0.75f * v), 968, 95, Colour (0x00ff8a30), 990, 95, true)); g.fillEllipse (946, 73, 44, 44); g.setColour (Colour (0xfffff0c8).withAlpha (0.8f * v)); g.fillEllipse (964, 91, 8, 8); }
+    g.setFont (art::face (18.5f, true)); art::gold (g, "The Spangulator", { 30, 6, 180, 30 }, Justification::centredLeft); g.setFont (art::face (12, false, true)); art::gold (g, said, { 482, 7, 332, 28 }, Justification::centredLeft); g.setColour (bar > 108 ? Colour (0xffe04a30) : Colour (0xffe2a03c)); if (bar > 0) g.fillRoundedRectangle (942.0f, 19.0f, (float) bar, 5.0f, 2);
+    g.setFont (art::face (12.5f, true)); for (auto& x : groups) art::engraved (g, x.title, x.area.toFloat().withTrimmedLeft (22).withTrimmedTop (4).withHeight (18), Justification::centredLeft);
+    g.setFont (art::face (11)); for (auto& c : controls) if (c.label.isNotEmpty()) { const auto r = c.part->getBounds().toFloat(); art::engraved (g, c.label, { r.getX() - (c.slider ? 6.0f : -2.0f), r.getY() - (c.slider ? 14.0f : 17.0f), r.getWidth() + 12, 15 }, c.slider ? Justification::centred : Justification::centredLeft); }
+}
+void SpangleEditor::resized() { content.setBounds (0, 0, width, height); content.setTransform (AffineTransform::scale ((float) getWidth() / width)); }

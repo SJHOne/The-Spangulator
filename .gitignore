@@ -6,3 +6,5 @@ tools/
 *.jpg
 *.png
 __pycache__/
+# but not our own artwork
+!art/images/*
