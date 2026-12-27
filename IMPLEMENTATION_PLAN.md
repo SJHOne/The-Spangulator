@@ -1,0 +1,29 @@
+# The Spangulator (VST3)
+
+**Status:** 0.1.0 built and installed with a plain window, 2026-12-26; Stephen has tried it and likes the sound. Next: the proper window, manual, Help and About.. **From:** Stephen
+
+A short cut to the "electronic spangles" added to the *Doctor Who* theme in 1967. They could probably be made in the Studio; this is the quick way, so one key or click throws a whole cluster, and there are few controls. Only the stepped tone clusters are wanted, not the hiss swell, noise bands or low throb also heard in the example.
+
+## What the example shows
+Measured from the first 5 seconds of `Isolated Spangles (Experimental).mp3`: three climbing clusters. It is someone's isolation or remake, not known to be the original, so nothing here proves how the Workshop did it.
+
+- **A ladder of 8 to 12 fixed pitches,** unevenly spaced, about 1421, 1540, 1588, 1705, 1767, 1865, 1990, 2158, 2310, 2650, 3064, 3170 c/s, and 3600 in the third.
+- **Each new note peaks about 0.1 s after the last.**
+- **Each note comes back every 0.147 s,** swelling over about two repeats, then fading. Notes interlock at about 20 pulses a second.
+- **Higher notes** slide up a little within each pulse, and last longer.
+- Repeats look like tape echo, but successive ones match only weakly as waveforms, so this is not settled.
+
+## Decided by Stephen, 2026-12-26
+- All six trials are great, and the controls must be able to make them all. Presets 1 to 6 do.
+- One key press makes each; the key sets the starting pitch. Several clusters come from one press by Throws and Each Throw (faster, another direction, next ladder).
+
+## The plugin, as first proposed
+- **A key throws a cluster;** the key sets its lowest pitch, velocity its brightness and level. Also a big button in the window, which can be dragged to draw the climb.
+- **Six controls:** Ladder (as measured, or scales and chords), Direction, Speed (free or locked to the song), Length, Slide, Scatter. Then echo and plate.
+- **Hold** keeps it going round; letting go lets it fall away.
+- Cards, presets, drag as WAV, Help and About, as in the Lampshade Oscillator.
+- No tape loops on pegs, no theme tune, no BBC names.
+
+## Order of work
+1. Stephen chooses from the trials (`trial/`). 2. Engine in C++, tested against the measured table. 3. Plugin with a plain window. 4. Rendered window. 5. Manual, Help, About.
+6. Done: the MP3 is in `E:\Claude\The Spangulator Sources`.

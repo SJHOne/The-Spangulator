@@ -1,0 +1,24 @@
+// The plugin's own code. Usage: plugin_tests [picture file.png | sounds folder]
+#include "../plugin/Editor.h"
+#include <cstdio>
+using namespace juce;
+AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+static int failures = 0; static void check (bool ok, const String& what) { std::printf ("%s  %s\n", ok ? "ok  " : "FAIL", what.toRawUTF8()); failures += ! ok; }
+struct Rig
+{
+    std::unique_ptr<AudioProcessor> base { createPluginFilter() }; SpangleProcessor& p = static_cast<SpangleProcessor&> (*base); int block; explicit Rig (int n = 256) : block (n) { p.setRateAndBufferSizeDetails (48000, n); p.prepareToPlay (48000, n); }
+    AudioBuffer<float> run (double s, MidiBuffer m = {}, std::function<void()> each = {}) { const int total = (int) (s * 48000); AudioBuffer<float> y (2, total); for (int at = 0; at < total; at += block) { const int n = jmin (block, total - at); AudioBuffer<float> a (y.getArrayOfWritePointers(), 2, at, n); a.clear(); MidiBuffer now; now.addEvents (m, at, n, -at); p.processBlock (a, now); if (each) each(); } return y; }
+    static MidiBuffer key (int n, double held = 0.1) { MidiBuffer m; m.addEvent (MidiMessage::noteOn (1, n, 0.8f), 100); m.addEvent (MidiMessage::noteOff (1, n), (int) (held * 48000)); return m; }
+};
+int main (int argc, char** argv)
+{
+    ScopedJuceInitialiser_GUI init; const auto file = [&] { return File::getCurrentWorkingDirectory().getChildFile (String::fromUTF8 (argv[2])); };
+    if (argc > 2 && String (argv[1]) == "picture") { Rig r; r.p.usePreset (3); std::unique_ptr<AudioProcessorEditor> e (r.p.createEditor()); auto& w = dynamic_cast<SpangleEditor&> (*e); int n = 0; r.run (7, Rig::key (89), [&] { if (++n % 5 == 0) w.timerCallback(); }); auto f = file(); f.deleteFile(); FileOutputStream out (f); PNGImageFormat().writeImageToStream (e->createComponentSnapshot (e->getLocalBounds()), out); return 0; }
+    if (argc > 2) { for (int k = 0; k < 6; ++k) { Rig r; r.p.usePreset (k); MidiBuffer m; if (k < 5) m = Rig::key (k < 2 ? 93 : 89); else { const int tune[] { 57, 53, 55, 52 }; for (int i = 0; i < 4; ++i) { m.addEvent (MidiMessage::noteOn (1, tune[i], 0.8f), i * 192000); m.addEvent (MidiMessage::noteOff (1, tune[i]), i * 192000 + 172000); } } auto y = r.run (k == 5 ? 19 : k == 2 ? 15 : k < 2 ? 7 : 11.5, m); y.applyGain (0.7f / y.getMagnitude (0, y.getNumSamples())); auto f = file().getChildFile ("Plugin " + String (r.p.presets()[(size_t) k].name) + ".wav"); f.deleteFile(); std::unique_ptr<OutputStream> out = f.createOutputStream(); WavAudioFormat wav; auto w = wav.createWriterFor (out, AudioFormatWriterOptions().withSampleRate (48000).withNumChannels (2).withBitsPerSample (24)); w->writeFromAudioSampleBuffer (y, 0, y.getNumSamples()); } return 0; }
+    { Rig r; check (r.run (0.3).getMagnitude (0, 14400) == 0, "silent until thrown"); }
+    { float least = 1, most = 0; for (int k = 0; k < (int) Rig().p.presets().size(); ++k) { Rig r; r.p.usePreset (k); for (auto& [id, x] : r.p.presets()[(size_t) k].values) if (r.p.state.getParameter (id) == nullptr) check (false, String ("preset names a missing control: ") + id); const auto y = r.run (4, Rig::key (k == 5 ? 57 : 84, 3)); const float v = y.getMagnitude (0, y.getNumSamples()); std::printf ("      %-40s peak %.2f\n", r.p.presets()[(size_t) k].name, v); least = jmin (least, v); most = jmax (most, v); } check (least > 0.06f && most <= 1, "every preset sounds from one key, none too loud"); }
+    { Rig a (512), b (37); for (auto* r : { &a, &b }) r->p.usePreset (4); const auto x = a.run (5, Rig::key (88)), y = b.run (5, Rig::key (88)); float d = 0; for (int i = 0; i < x.getNumSamples(); ++i) d = jmax (d, std::abs (x.getSample (0, i) - y.getSample (0, i))); check (d < 1e-4f, "block size makes no difference: " + String (d, 7)); }
+    { Rig a; a.p.usePreset (4); MemoryBlock m; a.p.getStateInformation (m); Rig b; b.p.setStateInformation (m.getData(), (int) m.getSize()); check ((int) b.p.value ("throws") == 4 && (int) b.p.value ("ladder") == 3, "a song keeps the settings"); b.p.setStateInformation ("nonsense", 8); check ((int) b.p.value ("throws") == 4, "damaged data changes nothing"); }
+    { Rig r; std::unique_ptr<AudioProcessorEditor> e (r.p.createEditor()); auto& w = dynamic_cast<SpangleEditor&> (*e); const Point<float> q { 300, w.screen.heightOf (MidiMessage::getMidiNoteInHertz (89)) }; const MouseEvent at (Desktop::getInstance().getMainMouseSource(), q, ModifierKeys (ModifierKeys::leftButtonModifier), MouseInputSource::defaultPressure, 0, 0, 0, 0, &w.screen, &w.screen, Time(), q, Time(), 1, false); w.screen.mouseDown (at); const auto y = r.run (1, {}, [&] { w.timerCallback(); }); w.screen.mouseUp (at); check (y.getMagnitude (0, 48000) > 0.05f && r.p.lastKey == 89 && w.screen.seen() > 10, "a press on the screen throws from that pitch, and shows it"); }
+    std::printf ("\n%d failure(s)\n", failures); return failures != 0;
+}
