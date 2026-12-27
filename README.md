@@ -16,6 +16,9 @@ An early version. The plan is `IMPLEMENTATION_PLAN.md`.
 
 How the 1967 version was made is told in [Mark Ayres's history of the theme](https://web.archive.org/web/20091220092529/http://markayres.rwsprojects.co.uk/DWTheme.htm).
 
+## Install
+Download the zip from [Releases](https://github.com/SJHOne/The-Spangulator/releases/latest), and copy the `The Spangulator.vst3` folder from it to `%LOCALAPPDATA%\Programs\Common\VST3`. It needs 64-bit Windows 10 or later, and is not digitally signed.
+
 ## Code
 - `dsp/` the ladders, throws and treatments, plain C++17, no JUCE · `plugin/` JUCE 9 plugin and window
 - `art/` the Blender script for the window's pictures. Blender is needed only to change them: `blender -b --factory-startup -P art/bench.py -- build/art`, then `python art/pack.py build/art` (needs Pillow)
@@ -28,6 +31,8 @@ For 64-bit Windows 10 or later: Visual Studio 2022 C++ tools with CMake. The fir
 
     cmake -S . -B build/full -G "Visual Studio 17 2022" -A x64
     cmake --build build/full --config Release --parallel
+
+`release/Make release.bat` builds, tests, packs, and puts a draft release on GitHub.
 
 ## Licence
 GNU AGPL, version 3: see `LICENSE` and `NOTICE`. An independent tribute, not made or endorsed by the BBC.

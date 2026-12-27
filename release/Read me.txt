@@ -1,0 +1,19 @@
+THE SPANGULATOR
+A VST3 instrument for 64-bit Windows 10 or later.
+
+TO INSTALL
+1. Close your music program.
+2. Copy the "The Spangulator.vst3" folder into this one, making it if it is not there:
+     %LOCALAPPDATA%\Programs\Common\VST3
+   (Paste that line into the address bar of File Explorer.)
+3. Start your music program. If the plugin is not listed, scan for plugins again.
+
+The manual is "The Spangulator Manual.pdf", beside this file. The Help button opens it too.
+
+TO BEGIN, press the big red button, or play a key: each throws a whole cluster of climbing tones.
+Then choose "4 Up, down, there and back, scattered" from the list at the top, and press one key once.
+
+LICENCE
+Copyright (C) 2026 Stephen Hobley. Free software, with no warranty, under the GNU Affero General Public License, version 3: see LICENSE.txt and NOTICE.txt.
+
+An independent tribute to Delia Derbyshire, not made or endorsed by the BBC.

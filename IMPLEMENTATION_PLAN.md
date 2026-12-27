@@ -1,6 +1,6 @@
 # The Spangulator (VST3)
 
-**Status:** 0.1.0 built and installed, 2026-12-26; Stephen likes the sound. The rendered window, cards, Play again and Drag as WAV are made, and he likes them. Drawing ladders and the Valve and Metal knobs are in, and he likes how drawing works. Help, About, the manual and a README are in. Next: a release or a web page only when he asks. **From:** Stephen
+**Status:** 0.1.0 built and installed, 2026-12-26; Stephen likes the sound. The rendered window, cards, Play again and Drag as WAV are made, and he likes them. Drawing ladders and the Valve and Metal knobs are in, and he likes how drawing works. Help, About, the manual and a README are in. Public on GitHub, with a release and a place on the web page, as he asked. **From:** Stephen
 
 A short cut to the "electronic spangles" added to the *Doctor Who* theme in 1967. They could probably be made in the Studio; this is the quick way, so one key or click throws a whole cluster, and there are few controls. Only the stepped tone clusters are wanted, not the hiss swell, noise bands or low throb also heard in the example.
 
