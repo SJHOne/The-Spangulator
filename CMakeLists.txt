@@ -30,7 +30,7 @@ if(SPANGLE_BUILD_PLUGIN)
   # The codes identify the plugin inside saved songs. Never change them.
   juce_add_plugin(Spangulator
     PRODUCT_NAME "The Spangulator"
-    COMPANY_NAME "Spangulator Project"
+    COMPANY_NAME "Radiophonic Instruments"     # shared by all of them, so that hosts can list them together
     BUNDLE_ID "local.spangulator.plugin"
     PLUGIN_MANUFACTURER_CODE Hspg
     PLUGIN_CODE Spg1
