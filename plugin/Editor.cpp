@@ -122,11 +122,47 @@ void Handle::mouseDrag (const MouseEvent& e)
     dragging = true; if (const auto f = make(); f.existsAsFile()) DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this);
 }
 
+File SpangleEditor::manualFor (const File& program)
+{
+    const String name ("The Spangulator Manual.pdf"); for (auto& f : { program.getSiblingFile (name), program.getParentDirectory().getSiblingFile ("Resources").getChildFile (name) }) if (f.existsAsFile()) return f;
+    return {};
+}
+void SpangleEditor::openManual()
+{
+    const auto f = manualFor (File::getSpecialLocation (File::currentExecutableFile));
+    if (f == File() || ! f.startAsProcess()) AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "The Spangulator", "The manual could not be opened. It is \"The Spangulator Manual.pdf\", which came with the plugin.");
+}
 File SpangleEditor::inDocuments() const { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("The Spangulator").getNonexistentChildFile ("Phrase " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S"), ".wav"); }
 void SpangleEditor::save()
 {
     chooser = std::make_unique<FileChooser> ("Save the last phrase", inDocuments(), "*.wav");
     chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [this] (const FileChooser& c) { const auto f = c.getResult(); if (f != File() && ! p.writeWav (f.withFileExtension ("wav"))) AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "The Spangulator", "That file could not be written."); });
+}
+
+void Tag::paintButton (Graphics& g, bool over, bool down)
+{
+    const auto r = getLocalBounds().toFloat().reduced (1); g.setColour (paper ? Colour (over ? 0xffd9c9a0 : 0xffe6dcc2) : Colours::black.withAlpha (over ? 0.2f : 0.45f)); g.fillRoundedRectangle (r, 4); g.setColour (paper ? art::red : art::gilt.withAlpha (over ? 1.0f : 0.75f)); g.drawRoundedRectangle (r, 4, hasKeyboardFocus (true) ? 2.0f : 1.0f);
+    g.setFont (art::face (12)); const auto t = r.translated (0, down ? 1.0f : 0.0f); if (paper) { g.setColour (art::ink); g.drawText (getButtonText(), t, Justification::centred); } else art::gold (g, getButtonText(), t, Justification::centred);
+}
+
+struct Source { const char* title; const char* gave; const char* page; };
+static const Source sources[] = {
+    { "Mark Ayres: A History of the Doctor Who Theme", "How the 1967 version was made. He did cataloguing work at the Workshop. A copy kept by the Internet Archive", "https://web.archive.org/web/20091220092529/http://markayres.rwsprojects.co.uk/DWTheme.htm" },
+    { "WikiDelia: Doctor Who", "The theme's versions, and her own words about them", "https://wikidelia.net/wiki/Doctor_Who" } };
+About::About() { setTitle ("About The Spangulator"); setDescription ("In tribute to Delia Derbyshire, who laid the electronic spangles over the Doctor Who theme in 1967."); setWantsKeyboardFocus (true); setFocusContainerType (FocusContainerType::keyboardFocusContainer); for (auto& x : sources) addAndMakeVisible (links.add (new Link (x.title, x.page))); addAndMakeVisible (done); done.onClick = [this] { close(); }; }
+void About::show() { setVisible (true); toFront (false); if (isShowing()) done.grabKeyboardFocus(); }
+bool About::keyPressed (const KeyPress& k) { if (k == KeyPress::escapeKey) close(); return true; }
+void About::resized() { const auto r = card(); for (int i = 0; i < links.size(); ++i) links[i]->setBounds (roundToInt (r.getX() + 54), roundToInt (source (i)), 552, 20); done.setBounds (r.toNearestInt().removeFromBottom (72).withSizeKeepingCentre (96, 28)); }
+void About::paint (Graphics& g)
+{
+    g.fillAll (Colours::black.withAlpha (0.62f)); auto r = card(); for (int k = 6; k > 0; --k) { g.setColour (Colours::black.withAlpha (0.1f)); g.fillRoundedRectangle (r.translated (0, 1.5f * (float) k).expanded ((float) k), 5); }
+    g.setColour (Colour (0xfff6ecd2)); g.fillRoundedRectangle (r, 3); g.setColour (art::red); g.drawRect (r.reduced (10), 1.5f); g.drawRect (r.reduced (14), 0.6f);
+    const auto line = [&] (const String& t, float y, float high, Font f, Colour c) { g.setFont (f); g.setColour (c); g.drawFittedText (t, Rectangle<float> (r.getX() + 56, y, r.getWidth() - 112, high).toNearestInt(), Justification::topLeft, 5, 1.0f); };
+    line ("The Spangulator", r.getY() + 34, 34, art::face (24, true), art::ink); line ("Version " JucePlugin_VersionString, r.getY() + 68, 18, art::face (11), art::pencil);
+    line ("In tribute to Delia Derbyshire of the BBC Radiophonic Workshop, who in 1967 laid rising patterns of tones over the Doctor Who theme. They became known as electronic spangles.", r.getY() + 98, 66, art::face (14, false, true), art::ink);
+    line ("She had made the theme itself in 1963, with Dick Mills, from a tune by Ron Grainer. This instrument throws clusters of its own, every one of them made by code, and does not play the tune.", r.getY() + 172, 40, art::face (12), art::ink); line ("Where this was learned", r.getY() + 232, 20, art::face (13, true), art::red);
+    for (int i = 0; i < links.size(); ++i) line (String (sources[i].gave) + ".", source (i) + 20, 18, art::face (11), art::pencil);
+    line (String::fromUTF8 ("Copyright \xc2\xa9 2026 Stephen Hobley. Free software, with no warranty, under the GNU Affero General Public License, version 3. An independent tribute, not made or endorsed by the BBC."), r.getBottom() - 100, 34, art::face (10.5f), art::pencil);
 }
 
 // The controls.
@@ -161,6 +197,8 @@ SpangleEditor::SpangleEditor (SpangleProcessor& q) : AudioProcessorEditor (q), s
     content.addAndMakeVisible (keeper); keeper.setBounds (706, 366, 116, 28); keeper.setTooltip ("Puts everything you have set on the first empty card. It is saved with the song"); keeper.onClick = [this] { for (int i = 0; i < SpangleProcessor::stores; ++i) if (! p.kept (i)) { p.keep (i); break; } };
     content.addAndMakeVisible (handle); handle.setBounds (834, 327, 244, 34); handle.setMouseCursor (MouseCursor::DraggingHandCursor); handle.setRepaintsOnMouseActivity (true); handle.setTooltip ("Drag from here to a track or a folder: the last phrase you played, with the sound as it is now, until every throw is over. A phrase ends when no key has been down for two seconds. The file is kept in Documents, The Spangulator"); handle.make = [this] { const auto f = inDocuments(); return p.writeWav (f) ? f : File(); };
     content.addAndMakeVisible (saver); saver.setBounds (836, 366, 240, 28); saver.setTooltip ("Saves the last phrase you played where you choose"); saver.onClick = [this] { save(); };
+    content.addAndMakeVisible (help); help.setBounds (822, 9, 48, 25); help.setTooltip ("Opens the manual, a PDF"); help.onClick = [this] { openManual(); };
+    content.addAndMakeVisible (about); about.setBounds (876, 9, 52, 25); about.setTooltip ("What this is"); about.onClick = [this] { card.show(); }; content.addChildComponent (card); card.setBounds (0, 0, width, height);
     setResizable (true, true); getConstrainer()->setFixedAspectRatio ((double) width / height); setResizeLimits (width * 2 / 3, height * 2 / 3, width * 2, height * 2); setSize (width, height); timerCallback(); startTimerHz (40);
 }
 void SpangleEditor::timerCallback()

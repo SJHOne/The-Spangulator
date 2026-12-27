@@ -1,6 +1,6 @@
 # The Spangulator (VST3)
 
-**Status:** 0.1.0 built and installed, 2026-12-26; Stephen likes the sound. The rendered window, cards, Play again and Drag as WAV are made, and he likes them. Drawing ladders and the Valve and Metal knobs are in, and he likes how drawing works. Next: Help, About and the manual. **From:** Stephen
+**Status:** 0.1.0 built and installed, 2026-12-26; Stephen likes the sound. The rendered window, cards, Play again and Drag as WAV are made, and he likes them. Drawing ladders and the Valve and Metal knobs are in, and he likes how drawing works. Help, About, the manual and a README are in. Next: a release or a web page only when he asks. **From:** Stephen
 
 A short cut to the "electronic spangles" added to the *Doctor Who* theme in 1967. They could probably be made in the Studio; this is the quick way, so one key or click throws a whole cluster, and there are few controls. Only the stepped tone clusters are wanted, not the hiss swell, noise bands or low throb also heard in the example.
 
@@ -25,6 +25,7 @@ Measured from the first 5 seconds of `Isolated Spangles (Experimental).mp3`: thr
 - The screen and the strip make no sound: the screen moves the steps, the strip chooses the pitch, and only keys, Play again and the red button play. Stephen asked for this after trying a version that threw at the end of every drag. Shift draws in whole semitones.
 - The tone control became two knobs, Valve (added harmonics) and Metal (a ring modulator tuned to the key, not to the steps). At 0 the sound is the approved one, sample for sample.
 - No audio from the MP3 is in the plugin: only pitches, times and loudnesses measured from it. The manual must say so plainly.
+- The About card is a tribute to Delia Derbyshire, agreed with Stephen. Mark Ayres writes that she made the 1967 version, on the order of Innes Lloyd, over a copy of the 1963 master; and that the separate spangles track has not been found. His own site did not answer, so the link is to the Internet Archive.
 - Possible later: repeats made by a real feedback loop, and throws that change as they go.
 - The screen fits itself to the cluster, since one spans little more than an octave. The narrow strip beside it has the whole range, and chooses the pitch. The red button throws from there.
 - The steps and their lights come from the engine's own tones, not from a copy of the sums in the window. What has not been thrown yet is shown dim; a scattered one is only an example until it is thrown.

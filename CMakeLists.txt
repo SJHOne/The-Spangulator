@@ -42,6 +42,14 @@ if(SPANGLE_BUILD_PLUGIN)
   target_compile_definitions(Spangulator PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
   target_link_libraries(Spangulator PRIVATE spangle_dsp artwork juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+  # The manual goes with each, for the Help button. A target of its own, so that a new manual is copied even when nothing else has changed.
+  set(SPANGLE_MANUAL "${CMAKE_CURRENT_SOURCE_DIR}/manual/The Spangulator Manual.pdf")
+  add_custom_target(spangle_manual ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Spangulator_VST3>/../Resources"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPANGLE_MANUAL}" "$<TARGET_FILE_DIR:Spangulator_VST3>/../Resources/The Spangulator Manual.pdf"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPANGLE_MANUAL}" "$<TARGET_FILE_DIR:Spangulator_Standalone>" VERBATIM)
+  add_dependencies(spangle_manual Spangulator_VST3 Spangulator_Standalone)
+
   juce_add_console_app(plugin_tests PRODUCT_NAME "plugin_tests")
   target_sources(plugin_tests PRIVATE tests/plugin_tests.cpp)
   target_link_libraries(plugin_tests PRIVATE Spangulator spangle_dsp artwork juce::juce_audio_utils)

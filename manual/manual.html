@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>The Spangulator Manual</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 18mm; @bottom-center { content: counter(page); font: 9pt "Segoe UI"; color: #6b6f68; } }
+@page cover { margin: 0; @bottom-center { content: none; } }
+* { box-sizing: border-box; } html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font: 10pt/1.44 "Segoe UI", sans-serif; color: #23261f; margin: 0; }
+.cover { page: cover; height: 296mm; background: #2a120b; color: #efe8d6; text-align: center; padding-top: 48mm; break-after: page; }
+.cover img { width: 92mm; } .cover h1 { font: 700 35pt Georgia, serif; margin: 16mm 0 2mm; color: #efe8d6; border: 0; break-before: auto; } .cover p { font-size: 13pt; margin: 2mm; color: #c9c5b3; }
+h1 { font: 700 22pt Georgia, serif; color: #6b2a17; break-before: page; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 1.2mm solid #c9973f; }
+h2 { font: 700 14pt Georgia, serif; color: #6b2a17; margin: 7mm 0 2mm; break-after: avoid; } h3 { font-size: 10.8pt; margin: 4.5mm 0 1mm; break-after: avoid; }
+p { margin: 0 0 2.4mm; orphans: 3; widows: 3; } li { margin-bottom: 1.1mm; } ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { break-inside: avoid; }
+b.k { background: #ebe4cf; border: .25mm solid #b5ad94; border-radius: 1mm; padding: 0 1.3mm; font-weight: 600; font-size: 9.3pt; white-space: nowrap; }
+figure { margin: 3mm 0 3mm; break-inside: avoid; } .pic { position: relative; line-height: 0; } .pic img { width: 100%; border-radius: 1.2mm; }
+.pic i { position: absolute; transform: translate(-50%,-50%); width: 4.7mm; height: 4.7mm; border-radius: 50%; background: #c8322b; border: .35mm solid #fff; color: #fff; font: 700 7.6pt/4mm "Segoe UI"; text-align: center; }
+figcaption { font-size: 9pt; color: #5d6158; margin-top: 1.5mm; line-height: 1.35; }
+.keys { display: flex; gap: 8mm; } .keys ol { flex: 1; font-size: 9.4pt; line-height: 1.38; list-style: none; padding: 0; margin: 0 0 2mm; } .keys li { padding-left: 7mm; position: relative; }
+.keys li::before { content: attr(data-n); position: absolute; left: 0; top: .3mm; width: 4.8mm; height: 4.8mm; border-radius: 50%; background: #c8322b; color: #fff; font: 700 8pt/4.8mm "Segoe UI"; text-align: center; }
+table { border-collapse: collapse; width: 100%; margin: 1mm 0 4mm; font-size: 9.6pt; } td, th { text-align: left; vertical-align: top; padding: 1.3mm 2.5mm; border-bottom: .2mm solid #d3cfbf; } th { background: #6b2a17; color: #fff; } tr { break-inside: avoid; }
+.note { background: #f3eedd; border-left: 1.2mm solid #c9973f; padding: 2.2mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; } .note p:last-child { margin: 0; }
+h1.on { break-before: auto; margin-top: 7mm; } td:first-child { white-space: nowrap; } td.w { white-space: normal; }
+.toc { list-style: none; padding: 0; } .toc li { display: flex; margin: 0 0 1.6mm; } .toc a { color: inherit; text-decoration: none; } .toc .dots { flex: 1; border-bottom: .3mm dotted #999; margin: 0 2mm 1.4mm; } .toc .sub { padding-left: 7mm; font-size: 9.6pt; margin-bottom: .7mm; }
+.tight td, .tight th { padding-top: .5mm; padding-bottom: .5mm; }
+</style></head><body>
+
+<section class="cover"><img src="images/cover.jpg" alt="" style="width:176mm;border-radius:2mm"><h1>The Spangulator</h1><p>Manual</p><p style="margin-top:12mm;font-size:10.5pt">One key throws a whole cluster of climbing tones.<br>In tribute to Delia Derbyshire</p></section>
+
+<h1 class="plain">Contents</h1>
+<contents></contents>
+
+<h1>Start here</h1>
+<p>In March 1967 the producer of <i>Doctor Who</i> ordered a new version of its theme. Delia Derbyshire of the BBC Radiophonic Workshop made it by laying new sounds over a copy of the 1963 master. Chief among them were rising patterns of tones, often called “electronic spangles”.</p>
+<p>This instrument is a short cut to sounds of that kind. One key throws a whole cluster of short tones that climb in steps, and the key sets where they start. It does not play the theme.</p>
+<div class="note"><p><b>Every sound is made by code.</b> There are no recordings in the plugin. Three of its ladders were worked out by measuring the pitch, timing and loudness of the tones in a recording of isolated spangles. That recording may not be the original, so they are not claimed to be the Workshop’s own patterns.</p></div>
+
+<h2>Installing</h2>
+<ol>
+<li>Close your music program.</li>
+<li>Copy the <b>The Spangulator.vst3</b> folder to <b>%LOCALAPPDATA%\Programs\Common\VST3</b>. Paste that line into the address bar of File Explorer to go there. Make the folder if it is missing.</li>
+<li>Start your music program. If the plugin is not listed, scan for plugins again.</li>
+</ol>
+<p>It needs 64-bit Windows 10 or later. The plugin is not digitally signed.</p>
+
+<h2>Hear something first</h2>
+<ol>
+<li>Put <b>The Spangulator</b> on an instrument track.</li>
+<li>Press the big red button. A cluster climbs the screen, each step lighting up as it sounds.</li>
+<li>Play some keys. Each throws the same cluster from another pitch.</li>
+<li>Choose <b>4 Up, down, there and back, scattered</b> from the list at the top, and press one key once.</li>
+<li>Drag one of the steps on the screen up or down, and press the red button again.</li>
+</ol>
+
+<h1>The window</h1>
+<fig src="window" marks="337,21 560,21 846,21 902,21 1000,21 95,240 507,240 968,95 968,176 317,362 764,344 764,380 950,344 950,380 150,418 850,418 118,544 560,544 920,544">Four clusters from one key: up, down, there and back, and scattered.</fig>
+<ol class="key">
+<li><b>Presets:</b> thirteen starting points.</li>
+<li><b>Key:</b> the one the red button will throw.</li>
+<li><b>Help</b> opens this manual.</li>
+<li><b>About:</b> the dedication, the sources and the licence.</li>
+<li><b>Level</b> of the sound going out.</li>
+<li><b>The strip:</b> the whole range of pitch. Press on it to choose where clusters start.</li>
+<li><b>The screen</b> shows the steps. Drag them to move them.</li>
+<li><b>The lamp</b> glows while tones sound.</li>
+<li><b>The red button</b> throws a cluster. Hold it as you would a key.</li>
+<li><b>Cards 1 to 8:</b> sounds that you have kept.</li>
+<li><b>Play again</b> repeats your last phrase.</li>
+<li><b>Keep this sound</b> puts it on the first empty card.</li>
+<li><b>Drag as WAV:</b> drag this label to a folder or a track.</li>
+<li><b>Save as WAV</b> asks where to put the file.</li>
+<li><b>The cluster:</b> its ladder, shape and tone.</li>
+<li><b>The key:</b> pitch, the note beneath, and loudness.</li>
+<li><b>Throws:</b> several clusters from one key.</li>
+<li><b>Tape echo.</b></li>
+<li><b>Plate.</b></li>
+</ol>
+<ul>
+<li><b>Knobs:</b> drag up or down, or type a number underneath. Double-click to go back to the standard setting.</li>
+<li><b>Switches:</b> up is on.</li>
+<li><b>Size:</b> drag the bottom right corner. The window keeps its shape.</li>
+<li><b>Reminders:</b> hold the mouse still over any control to read what it does.</li>
+</ul>
+
+<h1>The cluster</h1>
+<h2>Ladders</h2>
+<p>A ladder is the set of pitches a cluster climbs. The key you play is its lowest step, unless you have drawn one lower.</p>
+<table class="tight"><tr><th>Ladder</th><th>What it is</th></tr>
+<tr><td class="w">Measured, first, second and third</td><td class="w">Uneven steps with uneven timing, as measured</td></tr>
+<tr><td>Measured, evenly timed</td><td class="w">The pitches of the second, at a steady pace</td></tr>
+<tr><td>Minor, Major, Pentatonic</td><td class="w">Scales, for staying in tune with a song</td></tr>
+<tr><td>Minor seventh, Minor ninth</td><td class="w">Chords, opened out</td></tr>
+<tr><td>Whole tone, Chromatic</td><td class="w">Even steps, wide or narrow</td></tr>
+<tr><td>Harmonics</td><td class="w">The natural series, from the fourth harmonic</td></tr>
+<tr><td>Drawn by hand</td><td class="w">Your own</td></tr></table>
+<h2>The controls</h2>
+<table class="tight"><tr><th>Control</th><th>What it does</th></tr>
+<tr><td>Direction</td><td class="w"><b>Up</b>, <b>Down</b>, <b>There and back</b> (up by every other step, and back by the rest) or <b>Scattered</b> (a new order each time)</td></tr>
+<tr><td>Speed</td><td class="w">Pulses a second. A new step usually comes on every second pulse</td></tr>
+<tr><td>Length</td><td class="w">How many steps, from 2 to 16. In the middle is the ladder’s usual number</td></tr>
+<tr><td>Slide</td><td class="w">How far the higher tones slide upwards as they sound. Past the middle, all of them swoop</td></tr>
+<tr><td>Scatter</td><td class="w">How loosely it is thrown, in time, pitch and loudness</td></tr>
+<tr><td>Linger</td><td class="w">How long each step goes on repeating after its peak</td></tr>
+<tr><td>Valve</td><td class="w">Makes the tones brighter and rougher, like an oscillator driven too hard</td></tr>
+<tr><td>Metal</td><td class="w">A ring modulator on every tone, for a clang that is out of tune with the steps</td></tr></table>
+<p>With <b>Valve</b> and <b>Metal</b> at 0, the tones are pure.</p>
+
+<h1 class="on">Drawing your own</h1>
+<fig src="draw" crop="0,46,1100,273" part=" screen" wide="100">Drawing across the first cluster. The step in hand is orange, and its note is at the top right.</fig>
+<ul>
+<li><b>Move one step:</b> point at it, and it turns orange. Drag it up or down.</li>
+<li><b>Draw them all:</b> keep the button down and sweep across the screen.</li>
+<li><b>Hold Shift</b> to keep to whole semitones above or below the key.</li>
+<li><b>Hear it:</b> press the red button, or play a key. Drawing makes no sound by itself.</li>
+</ul>
+<p>Drawing starts from the ladder on the screen and keeps its timing and loudness, so moving one step changes only that step. The ladder then becomes <b>Drawn by hand</b>. To go back, choose another from the list. With <b>Next ladder</b>, only the first cluster can be drawn on.</p>
+<div class="note"><p><b>There is one drawn ladder at a time.</b> It is saved with the song. A preset replaces it, and so does drawing on another ladder. Press <b>Keep this sound</b> first if you want it.</p></div>
+
+<h1 class="on">Keys and throws</h1>
+<h2>The key</h2>
+<ul>
+<li><b>Force:</b> playing harder is louder. Up to six keys can throw at once, and the pitch wheel bends two semitones up or down.</li>
+<li><b>Octave</b> and <b>Tune</b> move the clusters against the key. Spangles are high, so with low keys try <b>Octave</b> at 2 or 3.</li>
+<li><b>Note beneath:</b> a plain note at the key’s own pitch, for as long as the key is held.</li>
+<li><b>Wait:</b> how long after the key the first cluster comes.</li>
+</ul>
+<h2>Several throws from one key</h2>
+<ul>
+<li><b>Throws:</b> how many clusters one key throws, up to eight. They play out even if you let go.</li>
+<li><b>While held:</b> goes on throwing for as long as the key is down, whatever <b>Throws</b> says.</li>
+<li><b>Each throw:</b> <b>The same</b>, <b>Faster</b>, <b>Another direction</b> or <b>Next ladder</b>.</li>
+<li><b>Step</b> keeps the throws in time with the song. On <b>Free</b>, <b>Every</b> sets the seconds between them.</li>
+</ul>
+<p>The screen shows every throw before it comes, dimly, so you can see how they will be spaced.</p>
+
+<h1 class="on">Echo and plate</h1>
+<ul>
+<li><b>Tape echo:</b> repeats off tape, each duller than the last. <b>Step</b> keeps them in time with the song. On <b>Free</b>, <b>Time</b> sets the gap. <b>Drive</b> records the sound too loud, which thickens it, and works even with the echo off.</li>
+<li><b>Plate:</b> the reverberation of a big sheet of metal. <b>Length</b> is how long it lasts.</li>
+</ul>
+
+<h1 class="on">Keeping sounds</h1>
+<h2>The cards</h2>
+<ul>
+<li><b>Keep:</b> click an empty card, or press <b>Keep this sound</b>. The card holds every setting except <b>Output</b>, with a drawn ladder if there is one.</li>
+<li><b>Bring back:</b> click a full card. It comes back in silence. Press <b>Play again</b> or the red button to hear it.</li>
+<li><b>Replace or clear:</b> right-click it.</li>
+</ul>
+<p>The cards are saved with your song. Bringing one back replaces the present settings, so keep those first if you want them.</p>
+<h2>Your last phrase</h2>
+<p>The instrument remembers the last thing you played. A phrase begins with your first key, and ends when no key has been down for two seconds. It can be up to three minutes long.</p>
+<ul>
+<li><b>Play again</b> plays it with the sound as it is now. Press it again, or play any key, to stop.</li>
+<li><b>Drag as WAV</b> and <b>Save as WAV</b> make a sound file of it, also with the sound as it is now, and go on until the last throw has died away, for up to 90 seconds. It is in stereo, at 48,000 samples a second and 24 bits. Files that you drag away are also kept in <b>Documents\The Spangulator</b>.</li>
+</ul>
+<p>The phrase is not saved with the song, so drag or save it before you close your music program. <b>Scattered</b> and <b>Scatter</b> are left to chance each time, so those sounds will differ a little from what you heard.</p>
+<h2>In a song</h2>
+<p>Your song keeps the settings, and can automate every knob, switch, list and drawn step. The red button is not recorded in the song: use keys for that.</p>
+
+<h1 class="on">Things to try</h1>
+<h2>The presets</h2>
+<table class="tight"><tr><th>Preset</th><th>What it shows</th></tr>
+<tr><td>1 One cluster, as measured</td><td class="w">The first measured ladder, once</td></tr>
+<tr><td>2 Three clusters, as measured</td><td class="w">All three, one after another</td></tr>
+<tr><td>3 Four speeds, slow to fast</td><td class="w">One ladder, faster each time</td></tr>
+<tr><td>4 Up, down, there and back, scattered</td><td class="w">The four directions</td></tr>
+<tr><td>5 Four ladders in tune</td><td class="w">A scale, a chord and two more</td></tr>
+<tr><td>6 Thrown off a held note</td><td class="w">Hold a low key: a cluster flies off it</td></tr>
+<tr><td>Never stops while held</td><td class="w">Goes on for as long as you do</td></tr>
+<tr><td>Dust</td><td class="w">Loose, fast and chromatic</td></tr>
+<tr><td>Slow harmonics, falling</td><td class="w">Down the natural series</td></tr>
+<tr><td>Swooping</td><td class="w">Every tone slides</td></tr>
+<tr><td>Valve oscillators</td><td class="w">Brighter and rougher</td></tr>
+<tr><td>Sheet metal</td><td class="w">A clang, there and back</td></tr>
+<tr><td>Drawn: over the hill</td><td class="w">A drawn ladder that goes up and comes down</td></tr></table>
+<p>A preset sets everything except <b>Output</b> and your cards.</p>
+<h2>Over a tune of your own</h2>
+<ol>
+<li>Choose <b>1 One cluster, as measured</b>, and turn on the <b>Tape echo</b> with <b>Step</b> at 1/8 dotted.</li>
+<li>Throw one cluster in the gap at the end of every fourth bar.</li>
+<li>Change the ladder to <b>Minor</b> or <b>Major</b> to suit the song, or draw the steps with Shift held down.</li>
+</ol>
+<h2>Shape it while it plays</h2>
+<p>Choose <b>Never stops while held</b> and hold a key on your keyboard. Drag the steps with the mouse. Each new throw uses them as they are at that moment.</p>
+
+<h1 class="on">How it works</h1>
+<p>Each step is a very short tone that swells, comes back on every third pulse, and fades. While one step fades the next is already coming up, so they interlock. In the recording measured, the pulses came about twenty times a second and the higher tones slid up a little: the standard settings are the same.</p>
+<p><b>What is not known:</b> how the spangles were made in 1967. Mark Ayres, who did cataloguing work at the Workshop, writes that he has not found their separate track anywhere. The repeats could have been tape echo, but measuring did not settle it.</p>
+
+<h2>Where this was learned</h2>
+<ul>
+<li><b>Mark Ayres, A History of the Doctor Who Theme:</b> how the 1967 version was made, and by whom. His page is kept at web.archive.org: look there for markayres.rwsprojects.co.uk/DWTheme.htm</li>
+<li><b>WikiDelia, Doctor Who:</b> the theme’s versions, and Delia Derbyshire’s own words. It dates the version with spangles to 1966. This manual follows Mark Ayres. wikidelia.net/wiki/Doctor_Who</li>
+</ul>
+<p>The theme itself was written by Ron Grainer, and made by Delia Derbyshire with Dick Mills in 1963.</p>
+
+<h1 class="on">If something is wrong</h1>
+<table class="tight"><tr><th>What happens</th><th>What to look at</th></tr>
+<tr><td>No sound at all</td><td class="w">Check <b>Output</b>, and whether the track is switched on. Very high keys with <b>Octave</b> turned up can go beyond hearing</td></tr>
+<tr><td>Keys do nothing</td><td class="w">Check the track’s MIDI input and its monitor or record button</td></tr>
+<tr><td>It begins late</td><td class="w">Turn down <b>Wait</b>. The first step also takes a moment to swell, and longer at a low <b>Speed</b></td></tr>
+<tr><td>Dragging does nothing</td><td class="w">Start on a step, not on an empty part of the screen</td></tr>
+<tr><td>A drawing has gone</td><td class="w">A preset or a card replaced it</td></tr>
+<tr><td>Drag as WAV is grey</td><td class="w">Play something first</td></tr>
+<tr><td>Help does nothing</td><td class="w">Windows needs a program that opens PDF files. The manual is inside the <b>The Spangulator.vst3</b> folder, in <b>Contents\Resources</b></td></tr></table>
+
+<h2 style="margin-top:4mm">Licence</h2>
+<p>Copyright © 2026 Stephen Hobley. Free software, with no warranty, under the GNU Affero General Public License, version 3. An independent tribute, not made or endorsed by the BBC.</p>
+</body></html>
