@@ -4,52 +4,71 @@ static const Colour glow (0xff9fd8ff), glass (0xff0a0f16);
 static double hertz (double key) { return 440 * std::pow (2.0, (key - 69) / 12); }
 
 // The screen.
-Screen::Screen (SpangleProcessor& q) : p (q) { setTitle ("Screen"); setTooltip ("Each cluster is a stair, and its steps light up as they sound. Press to throw the last key again"); setMouseCursor (MouseCursor::PointingHandCursor); }
+Screen::Screen (SpangleProcessor& q) : p (q) { setTitle ("Screen"); setTooltip ("Drag the steps up and down, or draw across them all. With Shift they keep to whole semitones. The red button plays them"); setMouseCursor (MouseCursor::CrosshairCursor); }
 float Screen::across (double t) const { return 34 + (float) (t / seconds) * ((float) getWidth() - 48); }
 float Screen::heightOf (double hz) const { return (float) getHeight() - 14 - (float) (std::log2 (hz / bottom) / std::log2 (ceiling / bottom)) * ((float) getHeight() - 28); }
 int Screen::alight() const { int n = 0; for (auto& s : stairs) for (float v : s.lit) n += v > 0.05f; return n; }
 void Screen::plan (const spangle::Settings& s, int key)
 {
-    planned.clear(); spangle::Random chance; double due = 0; const int n = s.goOn ? 4 : s.throws; for (int t = 0; t < n; ++t) { Stair q; q.start = due; spangle::cluster (hertz (key + 12 * s.octave + s.tune), s.ladder, t, s, chance, &q.steps); planned.push_back (std::move (q)); due += s.every * (s.change == spangle::faster ? std::pow (0.72, t) : 1); }
+    planned.clear(); spangle::Random chance; double due = 0; const int n = s.goOn ? 4 : s.throws; for (int t = 0; t < n; ++t) { Stair q; q.start = due; q.mine = t == 0 || s.change != spangle::nextLadder; spangle::cluster (hertz (key + 12 * s.octave + s.tune), s.ladder, t, s, chance, &q.steps); planned.push_back (std::move (q)); due += s.every * (s.change == spangle::faster ? std::pow (0.72, t) : 1); }
 }
 void Screen::look()
 {
-    const auto s = p.settings(); const int key = p.lastKey; const auto& e = p.picture(); std::vector<double> now { (double) s.ladder, (double) s.way, s.pulse, s.length, (double) s.octave, s.tune, (double) s.throws, (double) s.change, s.every, (double) s.goOn, s.wait };
+    const auto s = p.settings(); const int key = p.lastKey; const auto& e = p.picture(); std::vector<double> now { (double) s.ladder, (double) s.way, s.pulse, s.length, (double) s.octave, s.tune, (double) s.throws, (double) s.change, s.every, (double) s.goOn, s.wait }; if (s.ladder == spangle::drawnLadder()) { now.push_back (s.drawn.from); now.insert (now.end(), s.drawn.semitones.begin(), s.drawn.semitones.end()); }
     if (now != made) { if (! made.empty()) since = e.latest; made = now; plan (s, key); keyShown = key; } else if (key != keyShown) { keyShown = key; plan (s, key); }
     auto was = std::move (stairs); stairs = planned; int newest = -1; for (auto& f : e.flights) if (f.serial > since) newest = jmax (newest, f.turn.load());
     for (auto& f : e.flights)
     {
         const int turn = f.turn.load (std::memory_order_acquire); if (turn < 0 || f.serial <= since || (s.goOn && turn <= newest - 4)) continue; const size_t at = (size_t) (s.goOn ? turn % 4 : turn); if (at >= stairs.size()) continue; auto& q = stairs[at]; const int n = jlimit (0, 16, f.count.load()); q.steps.clear(); q.thrown = true; if (! s.goOn) q.start = f.start;
-        for (int i = 0; i < n; ++i) { q.steps.push_back ({ f.hz[(size_t) i], f.at[(size_t) i] }); q.lit[(size_t) i] = f.lit[(size_t) i]; }
+        for (int i = 0; i < n; ++i) { q.steps.push_back ({ f.hz[(size_t) i], f.at[(size_t) i], f.rung[(size_t) i] }); q.lit[(size_t) i] = f.lit[(size_t) i]; }
     }
     for (size_t i = 0; i < stairs.size() && i < was.size(); ++i) for (size_t k = 0; k < 16; ++k) stairs[i].lit[k] = jmax (stairs[i].lit[k], was[i].lit[k] * 0.86f);
     // The view fits what is there, and glides to it.
+    wait = s.wait; step = 2 * s.pulse; quicker = s.change == spangle::faster; repaint(); if (drawing) return;                         // it holds still under the hand
     double lo = 1e9, hi = 1, end = 1.4; for (auto& q : stairs) for (auto& k : q.steps) { lo = jmin (lo, k.hz); hi = jmax (hi, k.hz); end = jmax (end, s.wait + q.start + k.at + 3 * s.pulse); } if (lo > hi) return;
-    const double middle = std::log2 (lo * hi) / 2, half = jmax (0.6, std::log2 (hi / lo) * 0.56), k = settled ? 0.22 : 1; settled = true; bottom *= std::pow (std::exp2 (middle - half) / bottom, k); ceiling *= std::pow (std::exp2 (middle + half) / ceiling, k); seconds += k * (end - seconds); wait = s.wait; step = 2 * s.pulse; quicker = s.change == spangle::faster; repaint();
+    const double middle = std::log2 (lo * hi) / 2, half = jmax (0.6, std::log2 (hi / lo) * 0.56), k = settled ? 0.22 : 1; settled = true; bottom *= std::pow (std::exp2 (middle - half) / bottom, k); ceiling *= std::pow (std::exp2 (middle + half) / ceiling, k); seconds += k * (end - seconds);
 }
 void Screen::paint (Graphics& g)
 {
     const auto r = getLocalBounds().toFloat(); const float w = r.getWidth(), h = r.getHeight(); Path edge; edge.addRoundedRectangle (r, 12); g.reduceClipRegion (edge); g.setGradientFill (ColourGradient (Colour (0xff101a26), w / 2, h / 2, glass, 0, 0, true)); g.fillRect (r);
     g.setFont (art::face (9)); for (int n = 0; n < 128; ++n) { const float y = heightOf (hertz (n)); if (y < 4 || y > h - 4) continue; const bool c = n % 12 == 0; g.setColour (glow.withAlpha (c ? 0.20f : 0.045f)); g.fillRect (30.0f, y, w - 30, 0.8f); if (c) { g.setColour (glow.withAlpha (0.65f)); g.drawText (MidiMessage::getMidiNoteName (n, true, true, 3), Rectangle<float> (7, y - 7, 24, 14), Justification::centredLeft); } }
     const double each = seconds > 12 ? 2 : seconds > 5 ? 1 : seconds > 2.4 ? 0.5 : 0.25; g.setColour (glow.withAlpha (0.055f)); for (double t = 0; t < seconds * 1.1; t += each) g.fillRect (across (t), 0.0f, 0.8f, h);
-    int turn = 0; for (auto& q : stairs)
+    for (size_t n = 0; n < stairs.size(); ++n)
     {
-        const float wide = jmax (2.5f, (across (step * (quicker ? std::pow (0.63, turn) : 1)) - across (0)) - 1.5f); ++turn;
+        const auto& q = stairs[n];
         for (size_t i = 0; i < q.steps.size() && i < 16; ++i)
         {
-            const float v = std::sqrt (jlimit (0.0f, 1.0f, q.lit[i])), x = across (wait + q.start + q.steps[i].at) - wide / 2, y = heightOf (q.steps[i].hz), dim = q.thrown ? 0.42f : 0.26f;
+            const float v = std::sqrt (jlimit (0.0f, 1.0f, q.lit[i])), wide = tread (n, i).getWidth(), x = tread (n, i).getX(), y = heightOf (q.steps[i].hz), dim = q.thrown ? 0.42f : 0.26f;
             g.setGradientFill (ColourGradient (glow.withAlpha (0.10f + 0.42f * v), 0, y, glow.withAlpha (0.015f + 0.06f * v), 0, h, false)); g.fillRect (x, y, wide, h - y);
             if (v > 0.03f) { g.setGradientFill (ColourGradient (glow.withAlpha (0.55f * v), x + wide / 2, y, glow.withAlpha (0.0f), x + wide / 2 + 13 + wide * 0.6f, y, true)); g.fillEllipse (Rectangle<float> (wide * 1.2f + 26, wide * 1.2f + 26).withCentre ({ x + wide / 2, y })); }
-            g.setColour (glow.interpolatedWith (Colours::white, v).withAlpha (dim + (1 - dim) * v)); g.fillRoundedRectangle (x, y - 1.5f, wide, 3.2f, 1.2f);
+            const bool hand = q.mine && q.steps[i].rung == (drawing ? inHand : over); g.setColour (hand ? Colour (0xffffb050) : glow.interpolatedWith (Colours::white, v).withAlpha (dim + (1 - dim) * v)); g.fillRoundedRectangle (x, y - 1.5f, wide, 3.2f, 1.2f);
         }
     }
+    if (drawing && inHand >= 0) { const double up = p.value (("step" + String (inHand + 1)).toRawUTF8()), key = p.lastKey + 12 * p.value ("octave") + p.value ("tune") + up; const int n = roundToInt (key), cents = roundToInt (100 * (key - n)); g.setFont (art::face (12)); g.setColour (Colour (0xffffb050)); g.drawText ("Step " + String (inHand + 1) + ": " + (isPositiveAndBelow (n, 128) ? MidiMessage::getMidiNoteName (n, true, true, 3) : String ("beyond")) + (cents == 0 ? String() : (cents > 0 ? " +" : " ") + String (cents) + " cents"), r.reduced (14, 8).removeFromTop (18), Justification::centredRight); }
     Path shine; shine.startNewSubPath (0, 0); shine.lineTo (w * 0.46f, 0); shine.quadraticTo (w * 0.24f, h * 0.28f, 0, h * 0.62f); shine.closeSubPath(); g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.055f), 0, 0, Colours::white.withAlpha (0.0f), h * 0.17f, h * 0.42f, false)); g.fillPath (shine);
 }
-void Screen::mouseDown (const MouseEvent&) { held = p.lastKey; p.keys.noteOn (1, held, 0.8f); }
-void Screen::mouseUp (const MouseEvent&) { if (held >= 0) p.keys.noteOff (1, held, 0); held = -1; }
+Rectangle<float> Screen::tread (size_t n, size_t i) const { const float wide = jmax (2.5f, (across (step * (quicker ? std::pow (0.63, (double) n) : 1)) - across (0)) - 1.5f); return { across (wait + stairs[n].start + stairs[n].steps[i].at) - wide / 2, heightOf (stairs[n].steps[i].hz) - 1.5f, wide, 3.2f }; }
+int Screen::rungAt (Point<float> at, int hand) const
+{
+    int best = -1; float least = 1e9f; for (size_t n = 0; n < stairs.size(); ++n) if (stairs[n].mine) for (size_t i = 0; i < stairs[n].steps.size(); ++i) { const auto t = tread (n, i); if (at.x < t.getX() - 1 || at.x > t.getRight() + 1) continue; if (stairs[n].steps[i].rung == hand) return hand; if (const float d = std::abs (t.getCentreY() - at.y); d < least) { least = d; best = stairs[n].steps[i].rung; } } return best;
+}
+void Screen::move (Point<float> at, bool whole)
+{
+    inHand = rungAt (at, inHand); if (inHand < 0) return; p.adopt(); auto& q = p.stepOf (inHand); if (! touched[(size_t) inHand]) { touched[(size_t) inHand] = true; q.beginChangeGesture(); }
+    const double hz = bottom * std::pow (ceiling / bottom, ((double) getHeight() - 14 - at.y) / (getHeight() - 28)), up = 12 * std::log2 (hz / hertz (p.lastKey + 12 * p.value ("octave") + p.value ("tune"))); q.setValueNotifyingHost (q.convertTo0to1 ((float) jlimit (-24.0, 60.0, whole ? std::round (up) : up)));
+}
+void Screen::mouseMove (const MouseEvent& e) { over = rungAt (e.position, -1); }
+void Screen::mouseDown (const MouseEvent& e) { from = e.position; drawing = false; inHand = -1; over = rungAt (from, -1); }
+void Screen::mouseDrag (const MouseEvent& e)
+{
+    if (! drawing) { if (e.position.getDistanceFrom (from) < 4) return; drawing = true; inHand = rungAt (from, -1); }
+    // Every step on the way is moved, however quick the hand.
+    const int n = jmax (1, (int) (std::abs (e.position.x - from.x) / 2)); for (int i = 1; i <= n; ++i) move (from + (e.position - from) * ((float) i / (float) n), e.mods.isShiftDown()); from = e.position; look();
+}
+void Screen::mouseUp (const MouseEvent&) { for (int i = 0; i < spangle::drawnSteps; ++i) if (touched[(size_t) i]) p.stepOf (i).endChangeGesture(); touched = {}; drawing = false; over = inHand >= 0 ? inHand : over; inHand = -1; }
 
 // The strip of pitches.
-Pitches::Pitches (SpangleProcessor& q, Screen& s) : p (q), screen (s) { setTitle ("Pitches"); setTooltip ("The whole range of pitch. Press anywhere on it to throw a cluster from there. The brighter part is what the screen shows"); setMouseCursor (MouseCursor::PointingHandCursor); }
+Pitches::Pitches (SpangleProcessor& q, Screen& s) : p (q), screen (s) { setTitle ("Pitches"); setTooltip ("The whole range of pitch. Press anywhere on it to choose where the clusters start; the red button plays them. The brighter part is what the screen shows"); setMouseCursor (MouseCursor::PointingHandCursor); }
 void Pitches::paint (Graphics& g)
 {
     const auto r = getLocalBounds().toFloat(); const float w = r.getWidth(); Path edge; edge.addRoundedRectangle (r, 6); g.reduceClipRegion (edge); g.setColour (glass); g.fillRect (r); { const float a = heightOf (screen.high()), b = heightOf (screen.low()); g.setColour (glow.withAlpha (0.13f)); g.fillRect (0.0f, a, w, b - a); }
@@ -57,8 +76,7 @@ void Pitches::paint (Graphics& g)
     const float key = heightOf (hertz (p.lastKey + 12 * p.value ("octave") + p.value ("tune"))); Path mark; mark.addTriangle (w, key - 4, w, key + 4, w - 7, key); g.setColour (Colour (0xffe8553a)); g.fillPath (mark);
     for (auto& d : p.now) if (d.loud > 0.01f) { const float v = std::sqrt (jlimit (0.0f, 1.0f, d.loud.load())), y = heightOf (d.hz); g.setColour (glow.withAlpha (0.25f * v)); g.fillEllipse (-6, y - 5, w * 0.7f, 10); g.setColour (glow.interpolatedWith (Colours::white, v).withAlpha (v)); g.fillRect (0.0f, y - 0.8f, w * 0.45f, 1.6f); }
 }
-void Pitches::mouseDown (const MouseEvent& e) { held = jlimit (0, 127, keyAt (e.position.y) - 12 * (int) p.value ("octave")); p.keys.noteOn (1, held, 0.8f); }
-void Pitches::mouseUp (const MouseEvent&) { if (held >= 0) p.keys.noteOff (1, held, 0); held = -1; }
+void Pitches::mouseDrag (const MouseEvent& e) { p.lastKey = jlimit (0, 127, keyAt (e.position.y) - 12 * (int) p.value ("octave")); }
 
 // The big red button.
 void Thrower::buttonStateChanged() { if (isDown() && held < 0) { held = p.lastKey; p.keys.noteOn (1, held, 0.8f); } else if (! isDown() && held >= 0) { p.keys.noteOff (1, held, 0); held = -1; } }
@@ -86,9 +104,9 @@ void Card::paint (Graphics& g)
     g.setFont (art::face (12, true)); g.setColour (full ? art::red : art::ink.withAlpha (0.5f)); g.drawText (String (index + 1), r.reduced (5, 3).removeFromTop (15), Justification::left); if (! full) return;
     // The stair in small, as many times as it is thrown.
     const auto n = [&] (const char* id) { return roundToInt (processor.stored (index, id)); }; const bool on = n ("goon") > 0; g.setFont (art::face (10)); g.setColour (art::pencil); if (on || n ("throws") > 1) g.drawText (on ? String ("held") : String::fromUTF8 ("\xc3\x97") + String (n ("throws")), r.reduced (5, 3).removeFromTop (15), Justification::right);
-    const auto& all = spangle::ladders(); const auto& l = all[(size_t) jlimit (0, (int) all.size() - 1, n ("ladder"))]; const int many = jmin ((int) l.rungs.size(), l.usual); spangle::Settings s; s.ladder = n ("ladder"); s.way = n ("way"); spangle::Random chance; std::vector<spangle::Step> steps; spangle::cluster (1, s.ladder, 0, s, chance, &steps); double lo = 1e9, hi = 0; for (auto& k : steps) { lo = jmin (lo, k.hz); hi = jmax (hi, k.hz); }
-    const auto box = Rectangle<float> (r.getX() + 9, r.getY() + 20, r.getWidth() - 18, 28); const float wide = box.getWidth() / (float) jmax (1, many); for (size_t k = 0; k < steps.size(); ++k) { const float y = box.getBottom() - 3 - (box.getHeight() - 5) * (float) (std::log2 (steps[k].hz / lo) / std::log2 (hi / lo)); g.setColour (Colour (0x302b5f86)); g.fillRect (box.getX() + wide * (float) k, y, wide - 0.8f, box.getBottom() - y); g.setColour (Colour (0xff2b5f86)); g.fillRect (box.getX() + wide * (float) k, y, wide - 0.8f, 1.8f); }
-    g.setFont (art::face (8.5f, false, true)); g.setColour (art::pencil); g.drawFittedText (l.name, r.reduced (3, 2).removeFromBottom (13).toNearestInt(), Justification::centred, 1, 0.7f);
+    spangle::Settings s; s.drawn.from = n ("drawnfrom"); for (int k = 0; k < spangle::drawnSteps; ++k) s.drawn.semitones[(size_t) k] = processor.stored (index, ("step" + String (k + 1)).toRawUTF8()); s.length = std::exp2 ((processor.stored (index, "length") - 5) / 2.5); s.ladder = n ("ladder"); s.way = n ("way"); spangle::Random chance; std::vector<spangle::Step> steps; spangle::cluster (1, s.ladder, 0, s, chance, &steps); double lo = 1e9, hi = 0; for (auto& k : steps) { lo = jmin (lo, k.hz); hi = jmax (hi, k.hz); }
+    const auto box = Rectangle<float> (r.getX() + 9, r.getY() + 20, r.getWidth() - 18, 28); const float wide = box.getWidth() / (float) jmax (1, (int) steps.size()); for (size_t k = 0; k < steps.size(); ++k) { const float y = box.getBottom() - 3 - (box.getHeight() - 5) * (float) (std::log2 (steps[k].hz / lo) / jmax (0.01, std::log2 (hi / lo))); g.setColour (Colour (0x302b5f86)); g.fillRect (box.getX() + wide * (float) k, y, wide - 0.8f, box.getBottom() - y); g.setColour (Colour (0xff2b5f86)); g.fillRect (box.getX() + wide * (float) k, y, wide - 0.8f, 1.8f); }
+    g.setFont (art::face (8.5f, false, true)); g.setColour (art::pencil); g.drawFittedText (SpangleProcessor::ladderName (s.ladder), r.reduced (3, 2).removeFromBottom (13).toNearestInt(), Justification::centred, 1, 0.7f);
 }
 
 void Handle::paint (Graphics& g)
@@ -127,10 +145,10 @@ SpangleEditor::SpangleEditor (SpangleProcessor& q) : AudioProcessorEditor (q), s
     presets.getProperties().set ("framed", true); { int i = 0; for (auto& s : p.presets()) presets.addItem (s.name, ++i); } presets.setTextWhenNothingSelected ("Choose a sound"); presets.setTitle ("Presets"); content.addAndMakeVisible (presets); presets.setBounds (212, 9, 250, 24); presets.onChange = [this] { p.usePreset (presets.getSelectedItemIndex()); };
     struct K { int x; const char *id, *name, *help; }; const auto row = [this] (int y, std::initializer_list<K> l) { for (auto& k : l) knob (k.x, y, k.id, k.name, k.help); };
 
-    int y = 406; groups.push_back ({ "The cluster", { 14, y, 650, 118 } }); choice (28, y + 32, 176, "ladder", "", "The pitches it climbs. The measured ones keep the uneven steps and timing of the example; the rest are in tune"); choice (28, y + 80, 176, "way", "Direction", "Up, down, up by every other step and back by the rest, or in no order");
-    row (y, { { 262, "speed", "Speed", "How many pulses a second. A new step comes on about every second pulse" }, { 346, "length", "Length", "How many steps. In the middle is each ladder's usual number" }, { 430, "slide", "Slide", "How far the higher tones slide upwards as they sound. Past the middle, all of them swoop" }, { 514, "scatter", "Scatter", "How loosely it is thrown: in time, pitch and loudness" }, { 598, "linger", "Linger", "How long each step goes on repeating after its peak" } });
-    groups.push_back ({ "The key", { 672, y, 414, 118 } });
-    row (y, { { 718, "octave", "Octave", "Moves the clusters up or down against the key" }, { 798, "tune", "Tune", "And in semitones" }, { 878, "under", "Note beneath", "A plain note at the key's own pitch, for as long as it is held" }, { 958, "wait", "Wait", "How long after the key the first cluster is thrown, in seconds" }, { 1038, "output", "Output", "Loudness" } });
+    int y = 406; groups.push_back ({ "The cluster", { 14, y, 720, 118 } }); choice (28, y + 32, 176, "ladder", "", "The pitches it climbs. The measured ones keep the uneven steps and timing of the example. Draw on the screen to make your own"); choice (28, y + 80, 176, "way", "Direction", "Up, down, up by every other step and back by the rest, or in no order");
+    row (y, { { 242, "speed", "Speed", "How many pulses a second. A new step comes on about every second pulse" }, { 315, "length", "Length", "How many steps. In the middle is each ladder's usual number" }, { 388, "slide", "Slide", "How far the higher tones slide upwards as they sound. Past the middle, all of them swoop" }, { 461, "scatter", "Scatter", "How loosely it is thrown: in time, pitch and loudness" }, { 534, "linger", "Linger", "How long each step goes on repeating after its peak" }, { 607, "valve", "Valve", "Brighter and rougher, like an oscillator driven too hard. At 0 the tones are pure" }, { 680, "metal", "Metal", "A ring modulator on each tone, for a clang. At 0 it is off" } });
+    groups.push_back ({ "The key", { 742, y, 344, 118 } });
+    row (y, { { 780, "octave", "Octave", "Moves the clusters up or down against the key" }, { 847, "tune", "Tune", "And in semitones" }, { 914, "under", "Note beneath", "A plain note at the key's own pitch, for as long as it is held" }, { 981, "wait", "Wait", "How long after the key the first cluster is thrown, in seconds" }, { 1048, "output", "Output", "Loudness" } });
 
     y = 532; groups.push_back ({ "Throws", { 14, y, 420, 118 } }); lever (28, y + 50, 100, "goon", "While held", "Goes on throwing for as long as the key is down"); choice (144, y + 32, 132, "change", "Each throw", "What is different from one throw to the next"); choice (144, y + 80, 132, "everysync", "Step", "The time between throws: in time with the song, or free");
     row (y, { { 324, "throws", "Throws", "How many clusters one key throws" }, { 394, "every", "Every", "When it is free: the seconds from one throw to the next" } });
@@ -149,7 +167,7 @@ void SpangleEditor::timerCallback()
 {
     if (const int n = p.changes; n != seen) { seen = n; bool space = false; for (auto* c : cards) c->refresh(); for (int i = 0; i < SpangleProcessor::stores; ++i) space |= ! p.kept (i); keeper.setEnabled (space); }
     const bool any = p.recorder.any(); again.setEnabled (any); saver.setEnabled (any); handle.setEnabled (any); handle.setAlpha (any ? 1.0f : 0.55f); again.setButtonText (p.replaying ? "Stop" : "Play again"); screen.look(); pitches.repaint();
-    const float dB = Decibels::gainToDecibels (p.level.load(), -50.0f); const int now = roundToInt (116 * jlimit (0.0f, 1.0f, (dB + 50) / 50)), lit = jmin (10, screen.alight()); const auto say = any ? "Last key: " + MidiMessage::getMidiNoteName (p.lastKey, true, true, 3) : String (reminder);
+    const float dB = Decibels::gainToDecibels (p.level.load(), -50.0f); const int now = roundToInt (116 * jlimit (0.0f, 1.0f, (dB + 50) / 50)), lit = jmin (10, screen.alight()); const auto say = any ? "Key: " + MidiMessage::getMidiNoteName (p.lastKey, true, true, 3) : String (reminder);
     if (now != bar || say != said) { bar = now; said = say; repaint (0, 0, getWidth(), getHeight() * 44 / height); } if (lit != lamp) { lamp = lit; const float k = (float) getWidth() / width; repaint (Rectangle<float> (940 * k, 72 * k, 56 * k, 46 * k).toNearestInt()); }
 }
 void SpangleEditor::paint (Graphics& g)

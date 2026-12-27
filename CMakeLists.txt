@@ -46,4 +46,11 @@ if(SPANGLE_BUILD_PLUGIN)
   target_sources(plugin_tests PRIVATE tests/plugin_tests.cpp)
   target_link_libraries(plugin_tests PRIVATE Spangulator spangle_dsp artwork juce::juce_audio_utils)
   add_test(NAME plugin COMMAND plugin_tests)
+
+  # Loads the built VST3 as a host would, and draws on its screen.
+  juce_add_console_app(host_test PRODUCT_NAME "host_test")
+  target_sources(host_test PRIVATE tests/host_test.cpp)
+  target_compile_definitions(host_test PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(host_test PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+  add_dependencies(host_test Spangulator_VST3)
 endif()

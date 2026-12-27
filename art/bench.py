@@ -9,7 +9,7 @@ X = lambda x: (x - W / 2) / 100
 Y = lambda y: (H / 2 - y) / 100
 at = lambda x, y, z=0: (X(x), Y(y), z)
 def box(x, y, w, h, r=2): return rounded(X(x), Y(y + h), X(x + w), Y(y), r / 100)
-PANELS = [(14, 406, 650, 118), (672, 406, 414, 118), (14, 532, 420, 118), (442, 532, 398, 118), (848, 532, 238, 118)]
+PANELS = [(14, 406, 720, 118), (742, 406, 344, 118), (14, 532, 420, 118), (442, 532, 398, 118), (848, 532, 238, 118)]
 TABLE = (44, 320)
 
 def wood(name, dark, light, scale, coat=0, rough=.4):

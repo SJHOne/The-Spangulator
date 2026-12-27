@@ -2,24 +2,26 @@
 #include "Processor.h"
 #include "Art.h"
 
-/** The dark screen. Each cluster is a stair, drawn in its own time from left to right and as high as its pitch; its steps light up as they sound. Before anything is thrown it shows, dimly, what a key would throw. A press throws the last key again. */
+/** The dark screen. Each cluster is a stair, drawn in its own time from left to right and as high as its pitch; its steps light up as they sound. Before anything is thrown it shows, dimly, what a key would throw. Drawing across it moves the steps, which makes them the drawn ladder. It makes no sound: that is for the keys and the red button. */
 class Screen : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Screen (SpangleProcessor&); void paint (juce::Graphics&) override; void look(); void mouseDown (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override;
-    struct Stair { double start = 0; std::vector<spangle::Step> steps; bool thrown = false; std::array<float, 16> lit {}; }; std::vector<Stair> stairs; int alight() const; double low() const { return bottom; } double high() const { return ceiling; }
+    explicit Screen (SpangleProcessor&); void paint (juce::Graphics&) override; void look(); void mouseDown (const juce::MouseEvent&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override { over = -1; } void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override;
+    /** Where a step of a stair is; and which rung is at a place, -1 if none: the one in hand if it is there, or the nearest in height. */
+    juce::Rectangle<float> tread (size_t stair, size_t step) const; int rungAt (juce::Point<float>, int inHand) const;
+    struct Stair { double start = 0; std::vector<spangle::Step> steps; bool thrown = false, mine = true; std::array<float, 16> lit {}; }; std::vector<Stair> stairs; int alight() const; double low() const { return bottom; } double high() const { return ceiling; }
 private:
     float across (double t) const; float heightOf (double hz) const; void plan (const spangle::Settings&, int key);
-    SpangleProcessor& p; std::vector<Stair> planned; std::vector<double> made; int since = 0, held = -1, keyShown = -1; double wait = 0, bottom = 1000, ceiling = 4000, seconds = 2, step = 0.1; bool settled = false, quicker = false;
+    SpangleProcessor& p; std::vector<Stair> planned; std::vector<double> made; int since = 0, keyShown = -1, inHand = -1, over = -1; bool drawing = false; std::array<bool, spangle::drawnSteps> touched {}; juce::Point<float> from; void move (juce::Point<float>, bool whole); double wait = 0, bottom = 1000, ceiling = 4000, seconds = 2, step = 0.1; bool settled = false, quicker = false;
 };
 
-/** The narrow strip beside it: the whole range of pitch. A press throws a cluster from that height. */
+/** The narrow strip beside it: the whole range of pitch. A press chooses where the clusters start, in silence. */
 class Pitches : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    Pitches (SpangleProcessor&, Screen&); void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override;
+    Pitches (SpangleProcessor&, Screen&); void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent& e) override { mouseDrag (e); } void mouseDrag (const juce::MouseEvent&) override;
     float heightOf (double hz) const { return (float) getHeight() * (1 - (float) (std::log2 (hz / 55) / 7.5)); } int keyAt (float y) const { return juce::jlimit (0, 127, juce::roundToInt (33 + 90 * (1 - y / (float) getHeight()))); }
-private: SpangleProcessor& p; Screen& screen; int held = -1;
+private: SpangleProcessor& p; Screen& screen;
 };
 
 /** The big red button. It holds the last key down for as long as it is pressed. */
